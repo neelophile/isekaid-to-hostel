@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Adbhut Chronicles</title>
+<meta name="robots" content="noindex">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --desk: #1b2a33;
+    --paper: #e8eee2;
+    --ink: #26365a;
+    --pen: #1f3fae;
+    --red: #b3262e;
+    --rule: #9fb0a0;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  *, *::before, *::after { box-sizing: inherit; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--desk);
+    color: var(--ink);
+    font-family: Georgia, "Times New Roman", serif;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+  }
+  .hand { font-family: "Bradley Hand", "Noteworthy", "Segoe Script", "Comic Sans MS", cursive; color: var(--pen); }
+
+  #slip {
+    position: relative;
+    width: min(92vw, 420px);
+    background: var(--paper);
+    padding: 26px 24px 30px;
+    border-radius: 3px;
+    transform: rotate(-1.2deg);
+    box-shadow: 0 18px 40px rgba(0,0,0,.45);
+    cursor: pointer;
+    transition: transform .25s ease;
+    outline-offset: 6px;
+  }
+  #slip:hover { transform: rotate(-.4deg) translateY(-2px); }
+  #slip:focus-visible { outline: 3px solid #f0c24b; }
+
+  h1 {
+    margin: 0 0 4px;
+    font-size: 1.7rem;
+    letter-spacing: .02em;
+    text-align: center;
+    font-weight: 700;
+  }
+  .sub {
+    margin: 0 0 18px;
+    text-align: center;
+    font-size: .85rem;
+    border-bottom: 2px double var(--rule);
+    padding-bottom: 12px;
+  }
+  .row {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--rule);
+    font-size: .95rem;
+  }
+  .row label { flex: 0 0 auto; min-width: 92px; }
+  .val { position: relative; font-size: 1.25rem; line-height: 1.3; }
+
+  .old { position: relative; display: inline-block; }
+  .old::after {
+    content: "";
+    position: absolute;
+    left: -2px; top: 52%;
+    height: 2px; width: 0;
+    background: var(--red);
+    animation: strike .5s ease 1.4s forwards;
+  }
+  .new { opacity: 0; margin-left: 8px; animation: appear .6s ease 2s forwards; }
+
+  #stamp {
+    position: absolute;
+    right: 14px; bottom: 16px;
+    border: 3px solid var(--red);
+    color: var(--red);
+    padding: 6px 12px;
+    font-weight: 700;
+    font-size: 1.05rem;
+    letter-spacing: .06em;
+    transform: rotate(-9deg);
+    border-radius: 4px;
+    animation: pulse 1.8s ease-in-out 3s infinite;
+  }
+  #stamp.hit { animation: thump .35s ease forwards; }
+
+  #next {
+    position: fixed; inset: 0;
+    background: #0e161b;
+    color: #e8eee2;
+    display: grid; place-items: center;
+    text-align: center;
+    opacity: 0; pointer-events: none;
+    transition: opacity .8s ease;
+    padding: 24px;
+  }
+  #next.on { opacity: 1; pointer-events: auto; }
+  #next p { margin: 6px 0; }
+
+  body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+
+  @media (orientation: landscape) and (max-height: 520px) {
+    #slip { width: min(78vw, 520px); padding: 14px 22px 16px; }
+    h1 { font-size: 1.35rem; }
+    .sub { margin-bottom: 6px; padding-bottom: 6px; font-size: .78rem; }
+    .row { padding: 5px 0; font-size: .85rem; }
+    .val { font-size: 1.05rem; }
+    #slip > div[style] { display: none; }
+    #stamp { bottom: 10px; font-size: .9rem; padding: 4px 9px; }
+  }
+
+  #rotate {
+    position: fixed; inset: 0; z-index: 10;
+    background: #0e161b; color: #e8eee2;
+    display: none; place-items: center;
+    text-align: center; padding: 24px;
+  }
+  #rotate .phone {
+    width: 46px; height: 80px; margin: 0 auto 18px;
+    border: 3px solid #e8eee2; border-radius: 9px;
+    animation: turn 2.4s ease-in-out infinite;
+  }
+  @media (orientation: portrait) and (max-width: 900px) { #rotate { display: grid; } }
+
+  @keyframes turn { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+  @keyframes strike { to { width: calc(100% + 4px); } }
+  @keyframes appear { to { opacity: 1; } }
+  @keyframes pulse { 50% { transform: rotate(-9deg) scale(1.07); } }
+  @keyframes thump {
+    0% { transform: rotate(-9deg) scale(2.2); opacity: 0; }
+    100% { transform: rotate(-9deg) scale(1); opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .old::after { animation: none; width: calc(100% + 4px); }
+    .new { animation: none; opacity: 1; }
+    #stamp { animation: none; }
+    #slip, #next { transition: none; }
+  }
+
+  body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  canvas { image-rendering: pixelated; background: #16222b; display: none; }
+  #pad { display: none; }
+  .btn { position: fixed; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: 66px; height: 66px;
+    border-radius: 50%; border: 2px solid rgba(232,238,226,.65); background: rgba(232,238,226,.16);
+    color: #e8eee2; font: 700 14px Georgia, serif; display: grid; place-items: center; touch-action: none; z-index: 5; }
+  .btn.on { background: rgba(232,238,226,.42); }
+  #l { left: calc(16px + env(safe-area-inset-left, 0px)); }
+  #r { left: calc(94px + env(safe-area-inset-left, 0px)); }
+  #j { right: calc(94px + env(safe-area-inset-right, 0px)); }
+  #s { right: calc(16px + env(safe-area-inset-right, 0px)); }
+</style>
+</head>
+<body>
+
+<div id="slip" role="button" tabindex="0" aria-label="Tap the slip to enroll and begin the game">
+  <h1>Adbhut Chronicles</h1>
+  <p class="sub">Hostel Enrollment Slip</p>
+
+  <div class="row">
+    <label>Name</label>
+    <span class="val hand">
+      <span class="old">Abdul Shah</span><span class="new">Adbhut Shahi</span>
+    </span>
+  </div>
+  <div class="row">
+    <label>Admission No.</label>
+    <span class="val hand">3036</span>
+  </div>
+  <div class="row">
+    <label>Class</label>
+    <span class="val hand">IX</span>
+  </div>
+
+  <div id="stamp">TAP TO ENROLL</div>
+  <div style="height:46px"></div>
+</div>
+
+<canvas id="c"></canvas>
+<div id="pad"><div class="btn" id="l">&#9664;</div><div class="btn" id="r">&#9654;</div><div class="btn" id="j">JUMP</div><div class="btn" id="s">SWING</div></div>
+
+<div id="rotate">
+  <div>
+    <div class="phone"></div>
+    <p>Turn your phone sideways.</p>
+    <p style="opacity:.6;font-size:.85rem">If it won't rotate, switch off Portrait Orientation Lock in Control Centre.</p>
+  </div>
+</div>
+
+<script>
+  var slip = document.getElementById("slip");
+  var stamp = document.getElementById("stamp");
+  
+  var started = false;
+  var audioCtx = null;
+
+  function thud() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = audioCtx || new AC();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      var o = audioCtx.createOscillator();
+      var g = audioCtx.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(140, audioCtx.currentTime);
+      o.frequency.exponentialRampToValueAtTime(45, audioCtx.currentTime + 0.18);
+      g.gain.setValueAtTime(0.7, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + 0.3);
+    } catch (e) { /* audio is optional */ }
+  }
+
+  function begin() {
+    if (started) return;
+    started = true;
+    stamp.textContent = "ENROLLED";
+    stamp.classList.add("hit");
+    thud();
+    try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(function () {}); } catch (e) {}
+    setTimeout(function () { slip.style.display = "none"; startGame(); }, 1100);
+  }
+
+  slip.addEventListener("click", begin);
+  slip.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); begin(); }
+  });
+</script>
+<script src="sprites.js"></script>
+<script src="play.js"></script>
+<script src="talk.js"></script>
+<script src="script.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
+

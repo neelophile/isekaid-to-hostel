@@ -1,0 +1,189 @@
+var cv = document.getElementById("c"), cx = cv.getContext("2d");
+var W = 640, H = 320, G = 900, LW = 2600;
+cv.width = W; cv.height = H;
+function fit() { var s = Math.min(innerWidth / W, innerHeight / H); cv.style.width = W * s + "px"; cv.style.height = H * s + "px"; }
+addEventListener("resize", fit); fit();
+
+var plats = [
+  {x:0,y:280,w:780,h:40},{x:900,y:280,w:600,h:40},{x:1650,y:280,w:950,h:40},
+  {x:1520,y:250,w:50,h:10,o:1},{x:1585,y:250,w:50,h:10,o:1},
+  {x:300,y:220,w:90,h:10,o:1},{x:520,y:170,w:90,h:10,o:1},{x:760,y:220,w:110,h:10,o:1},
+  {x:1100,y:200,w:100,h:10,o:1},{x:1400,y:160,w:100,h:10,o:1},{x:1700,y:220,w:110,h:10,o:1},{x:2000,y:190,w:120,h:10,o:1}
+];
+
+var K = {l:0, r:0}, jumpP = 0, swingP = 0, P, M, S, Hs, done = false, T = 0, sp = 0, fin = 0, chg = 0, rel = 0, D = [];
+var cps = [{x:40},{x:700},{x:1440}], NX = 0, NY = 0;
+
+function bind(id, fn, up) {
+  var e = document.getElementById(id);
+  function dn(ev) { ev.preventDefault(); e.classList.add("on"); fn(); }
+  function ou(ev) { ev.preventDefault(); e.classList.remove("on"); if (up) up(); }
+  e.addEventListener("pointerdown", dn);
+  ["pointerup", "pointercancel", "pointerleave"].forEach(function (n) { e.addEventListener(n, ou); });
+}
+
+bind("l", function () { K.l = 1; }, function () { K.l = 0; });
+bind("r", function () { K.r = 1; }, function () { K.r = 0; });
+bind("j", function () { jumpP = 1; });
+bind("s", function () { chg = 1; }, function () { if (chg) rel = 1; });
+
+var km = {ArrowLeft:"l", a:"l", ArrowRight:"r", d:"r"};
+
+addEventListener("keydown", function (e) {
+  if (km[e.key]) K[km[e.key]] = 1;
+  if (e.repeat) return;
+  if (e.key === " " || e.key === "ArrowUp" || e.key === "w") { jumpP = 1; e.preventDefault(); }
+  if (e.key === "j" || e.key === "x" || e.key === "z") chg = 1;
+});
+
+addEventListener("keyup", function (e) { if (km[e.key]) K[km[e.key]] = 0; if ((e.key === "j" || e.key === "x" || e.key === "z") && chg) rel = 1; });
+addEventListener("pointerdown", function () { onTap(); });
+
+function mob(x, y, k) { k = k || "c"; var f = k === "f"; return {x:x, y:y, by:y, w:f ? 14 : 16, h:f ? 10 : 26, a:1, t:1 + Math.random() * 1.5, k:k, st:0, f:1, cl:0}; }
+
+function reset() {
+  P = {x:40, y:240, w:14, h:26, vx:0, vy:0, g:0, f:1, sw:0, cd:0, hp:3, inv:0, lob:0, msg:0, sid:0, ch:0, sm:false, pw:0, mt:"", cp:cps[0]};
+  M = [mob(600,254), mob(950,254,"s"), mob(1250,254), mob(1800,254), mob(2100,254,"s"), mob(555,144), mob(1130,174), mob(1430,134), mob(2030,164,"s"), mob(700,150,"f"), mob(1250,120,"f"), mob(1900,140,"f")];
+  Hs = [{x:340,y:200},{x:795,y:200},{x:1730,y:200}].map(function (h) { return {x:h.x, y:h.y, w:10, h:10, a:1}; });
+  S = []; D = []; done = false; sp = 0; fin = 0; chg = 0; rel = 0; NX = P.x - 20; NY = P.y;
+}
+
+function hit(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
+
+function move(o, dt) {
+  o.x += o.vx * dt; if (o.x < 0) o.x = 0;
+  plats.forEach(function (p) {
+    if (p.o || !hit(o, p)) return;
+    if (o.vx > 0) o.x = p.x - o.w; else if (o.vx < 0) o.x = p.x + p.w;
+  });
+  var pb = o.y + o.h; o.y += o.vy * dt; o.g = 0;
+  plats.forEach(function (p) {
+    if (!hit(o, p)) return;
+    if (o.vy >= 0 && pb <= p.y + 1) { o.y = p.y - o.h; o.vy = 0; o.g = 1; }
+    else if (!p.o && o.vy < 0) { o.y = p.y + p.h; o.vy = 0; }
+  });
+}
+
+
+function drop(m) {
+  var r = Math.random(), k = r < .3 ? "h" : r < .55 ? "p" : "";
+  if (k) D.push({x:m.x + 2, y:m.y + m.h - 12, k:k});
+}
+
+function strike(m, s, force) {
+  var ax = s ? s.x : P.x + P.w / 2, flat = s ? !s.grav : !P.lob;
+  if (m.k === "s" && m.st <= 0 && !force && flat && (ax < m.x + 8 ? -1 : 1) === m.f) { m.cl = .3; return false; }
+  if (m.k === "f" || force || m.st > 0) { m.a = 0; drop(m); } else m.st = 5;
+  return true;
+}
+
+function hurt() { P.hp--; P.inv = 1.2; P.vy = -200; }
+
+function fire(m) {
+  var sx = m.x + 8, sy = m.y + 8, tx = P.x + P.w / 2, ty = P.y + P.h / 2, d = Math.hypot(tx - sx, ty - sy) || 1;
+  S.push({x:sx, y:sy, w:7, h:7, vx:(tx - sx) / d * 150, vy:(ty - sy) / d * 150, e:1, life:5, grav:0});
+}
+
+
+function ret(s, fast) {
+  var t = null, bd = 1e9;
+  M.forEach(function (m) {
+    if (!m.a) return;
+    var d = Math.hypot(m.x - s.x, m.y - s.y);
+    if (d < bd && d < 420) { bd = d; t = m; }
+  });
+  var tx = t ? t.x + 8 : s.x + P.f * 300, ty = t ? t.y + 10 : s.y;
+  var dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy) || 1;
+  var sp = fast ? 520 : 330; s.vx = dx / d * sp; s.vy = dy / d * sp; s.grav = 0; s.life = 3; s.p = fast ? 1 : 0;
+  if (P.lob) { s.vy -= 160; s.grav = 1; }
+}
+
+function upd(dt) {
+  if (done) return;
+  var dir = K.r - K.l; P.vx = dir * 140; if (dir) P.f = dir;
+  if (jumpP) { jumpP = 0; if (P.g) { P.vy = -340; P.g = 0; } }
+  if (chg && P.cd <= 0) P.ch = Math.min(.7, P.ch + dt);
+  if (rel) { rel = 0; chg = 0; if (P.cd <= 0) { var sm = P.ch >= .35; P.sm = sm; P.sw = sm ? .22 : .18; P.cd = sm ? .7 : .35; P.lob = !P.g; P.sid++; } P.ch = 0; }
+  P.vy += G * dt; move(P, dt);
+  P.sw -= dt; P.cd -= dt; P.inv -= dt; P.msg -= dt; T += dt;
+  Hs.forEach(function (h) { if (h.a && P.hp < 3 && hit(P, h)) { h.a = 0; P.hp++; } });
+  D.forEach(function (d) { if (d.a !== 0 && P.x < d.x + 10 && P.x + P.w > d.x && P.y < d.y + 10 && P.y + P.h > d.y) {
+    if (d.k === "h" && P.hp < 3) { P.hp++; d.a = 0; } else if (d.k === "p") { P.pw = 1; d.a = 0; } } });
+  D = D.filter(function (d) { return d.a !== 0; });
+  var bw = P.sm ? 48 : 30, hb = P.sw > 0 ? {x:P.f > 0 ? P.x + P.w : P.x - bw, y:P.y - 6, w:bw, h:P.h + 10} : null;
+
+  M.forEach(function (m) {
+    if (!m.a) return;
+    if (hb && hit(hb, m) && m.hs !== P.sid) { m.hs = P.sid; strike(m, 0, P.sm); if (!m.a) return; }
+    if (P.inv <= 0 && m.st <= 0 && hit(P, m)) hurt();
+    var dx = P.x - m.x; m.cl -= dt;
+    if (m.st > 0) { m.st -= dt; return; }
+    m.ft = (m.ft || 0) - dt; if (m.k !== "s" || m.ft <= 0) { m.f = dx > 0 ? 1 : -1; m.ft = 1.1; }
+    if (m.k === "f") { if (Math.abs(dx) < 300) { m.x += m.f * 55 * dt; m.by += (P.y - 12 - m.by) * .8 * dt; } m.y = m.by + Math.sin(T * 4 + m.x) * 22; return; }
+    if (Math.abs(dx) < 320 && Math.abs(P.y - m.y) < 140) { m.t -= dt; if (m.t <= 0) { m.t = 2 + Math.random(); fire(m); } }
+  });
+
+  S.forEach(function (s) {
+    s.life -= dt; if (s.grav) s.vy += G * .5 * dt;
+    s.x += s.vx * dt; s.y += s.vy * dt;
+    if (s.e) {
+      if (hb && hit(hb, s)) { var pf = P.sm || P.sw > .11 || P.pw; s.e = 0; ret(s, pf); if (pf) { P.msg = .6; P.mt = P.sm ? "SMASH!" : P.pw ? "TURBO!" : "PARRY!"; P.pw = 0; } }
+      else if (P.inv <= 0 && hit(P, s)) { s.life = 0; hurt(); }
+    } else {
+      M.forEach(function (m) { if (m.a && hit(m, s) && m.hs !== s) { m.hs = s; var ok = strike(m, s); if (!s.p || !ok) s.life = 0; } });
+    }
+    plats.forEach(function (p) { if (!p.o && hit(p, s)) s.life = 0; });
+  });
+  S = S.filter(function (s) { return s.life > 0; });
+
+  if (P.x > LW - 90 && !done) { done = true; onLevelDone(); }
+  cps.forEach(function (c) { if (P.x > c.x) P.cp = c; });
+  if (P.y > H + 50) { P.hp--; P.x = P.cp.x; P.y = 250; P.vy = 0; P.inv = 1.2; }
+  if (P.hp <= 0) reset();
+}
+
+function draw() {
+  cx.fillStyle = "#16222b"; cx.fillRect(0, 0, W, H);
+  var cam = Math.max(0, Math.min(LW - W, P.x - W / 2 + 7));
+  cx.save(); cx.translate(Math.round(-cam), 0);
+  cx.fillStyle = "#1d2d38";
+  for (var i = 0; i < LW; i += 160) cx.fillRect(i + 10, 60, 60, 150);
+  plats.forEach(function (p) { cx.fillStyle = p.o ? "#6b5a3a" : "#2c3c46"; cx.fillRect(p.x, p.y, p.w, p.h); });
+  cx.fillStyle = "#8a2a2a"; cx.fillRect(LW - 70, 224, 40, 56);
+  cx.fillStyle = "#e8eee2"; cx.font = "10px Georgia"; cx.fillText("COURT", LW - 69, 218);
+  M.forEach(function (m) {
+    if (!m.a) return;
+    spr(m.k === "f" ? "machhar" : "chaatu", m.x, m.y, m.f < 0);
+    if (m.k === "s") { cx.fillStyle = "rgba(60,0,10,.45)"; cx.fillRect(m.x, m.y, m.w, m.h); }
+    if (m.st > 0) { cx.fillStyle = "rgba(130,140,150,.6)"; cx.fillRect(m.x, m.y, m.w, m.h); }
+    if (m.k === "s" && m.st <= 0) { cx.fillStyle = m.cl > 0 ? "#fff" : "#c9d3da"; cx.fillRect(m.f > 0 ? m.x + m.w : m.x - 4, m.y, 4, m.h); }
+    cx.fillStyle = "#fff"; cx.font = "8px Georgia"; cx.fillText(m.st > 0 ? "dizzy..." : m.k === "f" ? "MACHHAR" : "CHAATU", m.x - 5, m.y - 3);
+  });
+  cx.fillStyle = "#ff5a7a"; cx.font = "14px Georgia";
+  Hs.forEach(function (h) { if (h.a) cx.fillText("\u2665", h.x - 2, h.y + 12); });
+  D.forEach(function (d) { cx.fillStyle = d.k === "h" ? "#ff5a7a" : "#ffd24b"; cx.fillRect(d.x, d.y, 10, 10); cx.fillStyle = "#16222b"; cx.font = "8px Georgia"; cx.fillText(d.k === "h" ? "+" : "T", d.x + 2, d.y + 8); });
+  S.forEach(function (s) { cx.fillStyle = s.e ? "#ffd24b" : "#7df0a0"; cx.fillRect(s.x, s.y, s.w, s.h); });
+  NX += (P.x - P.f * 26 - NX) * .08; NY += (Math.min(P.y, 254) - NY) * .15; spr("neel", NX - 1, NY, P.f < 0);
+  if (P.inv <= 0 || ((P.inv * 10) | 0) % 2) spr("adbhut", P.x - 1, P.y, P.f < 0);
+  if (P.sw > 0) { var bw = P.sm ? 48 : 30; cx.fillStyle = P.sm ? "#ffd24b" : "#fff"; cx.fillRect(P.f > 0 ? P.x + P.w : P.x - bw, P.y + 4, bw, P.sm ? 8 : 4); }
+  if (chg && P.ch > .05) { cx.fillStyle = P.ch >= .35 ? "#ffd24b" : "#fff"; cx.fillRect(P.x - 4, P.y - 8, 22 * P.ch / .7, 3); }
+  if (P.msg > 0) { cx.fillStyle = "#7df0a0"; cx.font = "bold 14px Georgia"; cx.fillText(P.mt, P.x - 12, P.y - 12); }
+  cx.restore();
+
+  cx.fillStyle = "#e8eee2"; cx.font = "16px Georgia"; cx.fillText("\u2665 ".repeat(Math.max(P.hp, 0)), 10, 24);
+  cx.font = "10px Georgia"; cx.globalAlpha = .6;
+  cx.fillText("Tap SWING to hit, hold to charge a SMASH. Stun, then finish. Shields: hit from behind or lob. T = turbo shuttle.", 10, 40);
+  if (P.pw) { cx.globalAlpha = 1; cx.fillStyle = "#ffd24b"; cx.fillText("TURBO READY", 90, 24); }
+  cx.globalAlpha = 1;
+  if (done) {
+    cx.fillStyle = "rgba(14,22,27,.85)"; cx.fillRect(0, 0, W, H);
+    cx.fillStyle = "#e8eee2"; cx.font = "20px Georgia"; cx.textAlign = "center";
+    cx.fillText("Veer Ravindra waits inside the court.", W / 2, H / 2 - 6);
+    cx.font = "12px Georgia"; 
+    
+    cx.fillText("Boss fight comes next. Tap to replay.", W / 2, H / 2 + 18);
+    cx.textAlign = "left";
+  }
+}
+
+
