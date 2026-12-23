@@ -79,8 +79,11 @@ function talkDraw() {
   cx.fillStyle = "rgba(10,14,18,.88)"; cx.fillRect(10, H - 86, W - 20, 78);
   cx.strokeStyle = "#e8eee2"; cx.strokeRect(10.5, H - 85.5, W - 21, 77);
   cx.font = '10px "Press Start 2P", monospace';
-  if (st.s) { cx.fillStyle = COL[st.s] || "#fff"; cx.fillText(st.s, 22, H - 68); }
+  var fk = FACE[st.s], tx = fk ? 70 : 22;
+  if (fk) face(fk, 20, H - 80, 5);
+  if (st.s) { cx.fillStyle = COL[st.s] || "#fff"; cx.fillText(st.s, tx, H - 68); }
   cx.fillStyle = st.s ? "#e8eee2" : "#aab6c0";
-  wrapDraw(st.t, talk.c | 0, 22, H - 50, W - 44, 16);
+  wrapDraw(st.t, talk.c | 0, tx, H - 50, W - tx - 22, 16);
   if (talk.c >= st.t.length && ((Date.now() / 400) | 0) % 2) cx.fillText("\u25BC", W - 34, H - 16);
 }
+

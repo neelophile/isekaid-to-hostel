@@ -1,3 +1,4 @@
+
 var cv = document.getElementById("c"), cx = cv.getContext("2d");
 var W = 640, H = 320, G = 900, LW = 2600;
 cv.width = W; cv.height = H;
@@ -13,6 +14,7 @@ var plats = [
 
 var K = {l:0, r:0}, jumpP = 0, swingP = 0, P, M, S, Hs, done = false, T = 0, sp = 0, fin = 0, chg = 0, rel = 0, D = [];
 var cps = [{x:40},{x:700},{x:1440}], NX = 0, NY = 0;
+var CAM = 0, SH = 0, PT = [], NC = 0, NF = 0, NQT = 0, NQS = "", NQL = 0, NQI = 0, TUTON = false, TM = null, EV = {jump:0, swing:0, smash:0, assist:0};
 
 function bind(id, fn, up) {
   var e = document.getElementById(id);
@@ -25,10 +27,9 @@ function bind(id, fn, up) {
 bind("l", function () { K.l = 1; }, function () { K.l = 0; });
 bind("r", function () { K.r = 1; }, function () { K.r = 0; });
 bind("j", function () { jumpP = 1; });
-bind("s", function () { chg = 1; }, function () { if (chg) rel = 1; });
+bind("s", function () { assist(); });
 
 var km = {ArrowLeft:"l", a:"l", ArrowRight:"r", d:"r"};
-
 addEventListener("keydown", function (e) {
   if (km[e.key]) K[km[e.key]] = 1;
   if (e.repeat) return;
@@ -37,15 +38,25 @@ addEventListener("keydown", function (e) {
 });
 
 addEventListener("keyup", function (e) { if (km[e.key]) K[km[e.key]] = 0; if ((e.key === "j" || e.key === "x" || e.key === "z") && chg) rel = 1; });
+
 addEventListener("pointerdown", function () { onTap(); });
+var swp = -1;
+cv.addEventListener("pointerdown", function (e) {
+  if (mode !== "play" || done) return;
+  var r = cv.getBoundingClientRect();
+  P.ax = (e.clientX - r.left) * W / r.width + CAM; P.ay = (e.clientY - r.top) * H / r.height; P.at = .6;
+  chg = 1; swp = e.pointerId; e.preventDefault();
+});
+addEventListener("pointerup", function (e) { if (e.pointerId === swp) { swp = -1; if (chg) rel = 1; } });
+addEventListener("pointercancel", function (e) { if (e.pointerId === swp) { swp = -1; chg = 0; P.ch = 0; } });
 
 function mob(x, y, k) { k = k || "c"; var f = k === "f"; return {x:x, y:y, by:y, w:f ? 14 : 16, h:f ? 10 : 26, a:1, t:1 + Math.random() * 1.5, k:k, st:0, f:1, cl:0}; }
 
 function reset() {
-  P = {x:40, y:240, w:14, h:26, vx:0, vy:0, g:0, f:1, sw:0, cd:0, hp:3, inv:0, lob:0, msg:0, sid:0, ch:0, sm:false, pw:0, mt:"", cp:cps[0]};
+  P = {x:40, y:240, w:14, h:26, vx:0, vy:0, g:0, f:1, sw:0, cd:0, hp:3, inv:0, lob:0, msg:0, sid:0, ch:0, sm:false, pw:0, mt:"", ax:0, ay:0, at:0, cp:cps[0]};
   M = [mob(600,254), mob(950,254,"s"), mob(1250,254), mob(1800,254), mob(2100,254,"s"), mob(555,144), mob(1130,174), mob(1430,134), mob(2030,164,"s"), mob(700,150,"f"), mob(1250,120,"f"), mob(1900,140,"f")];
   Hs = [{x:340,y:200},{x:795,y:200},{x:1730,y:200}].map(function (h) { return {x:h.x, y:h.y, w:10, h:10, a:1}; });
-  S = []; D = []; done = false; sp = 0; fin = 0; chg = 0; rel = 0; NX = P.x - 20; NY = P.y;
+  S = []; D = []; done = false; sp = 0; fin = 0; chg = 0; rel = 0; NX = P.x - 20; NY = P.y; PT = []; NC = 0; SH = 0; TM = null;
 }
 
 function hit(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
@@ -64,7 +75,6 @@ function move(o, dt) {
   });
 }
 
-
 function drop(m) {
   var r = Math.random(), k = r < .3 ? "h" : r < .55 ? "p" : "";
   if (k) D.push({x:m.x + 2, y:m.y + m.h - 12, k:k});
@@ -72,18 +82,41 @@ function drop(m) {
 
 function strike(m, s, force) {
   var ax = s ? s.x : P.x + P.w / 2, flat = s ? !s.grav : !P.lob;
-  if (m.k === "s" && m.st <= 0 && !force && flat && (ax < m.x + 8 ? -1 : 1) === m.f) { m.cl = .3; return false; }
-  if (m.k === "f" || force || m.st > 0) { m.a = 0; drop(m); } else m.st = 5;
+  if (m.k === "s" && m.st <= 0 && !force && flat && !(s && s.fire) && (ax < m.x + 8 ? -1 : 1) === m.f) { m.cl = .3; m.sc = (m.sc || 0) + 1; sfx("clink"); if (m.sc < 2) return false; m.sc = 0; }
+  if (m.k === "f" || force || m.st > 0) { m.a = 0; drop(m); burst(m.x + 8, m.y + 12, "#ffd24b"); sfx("die"); SH = 6; } else { m.st = 5; burst(m.x + 8, m.y + 12, "#8fb0ff"); sfx("hit"); }
   return true;
 }
 
-function hurt() { P.hp--; P.inv = 1.2; P.vy = -200; }
+function sfx(k) {
+  var d = {swing:[500,200,.08,"triangle"], smash:[300,60,.22,"sawtooth"], clink:[1200,900,.06,"square"], hurt:[220,70,.25,"sawtooth"],
+           hit:[400,120,.12,"square"], pick:[600,1100,.15,"square"], fire:[300,900,.3,"sawtooth"], parry:[900,1800,.15,"square"], die:[260,60,.3,"square"]}[k];
+  if (!d || !audioCtx) return;
+  try {
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime;
+    o.type = d[3]; o.frequency.setValueAtTime(d[0], t); o.frequency.exponentialRampToValueAtTime(d[1], t + d[2]);
+    g.gain.setValueAtTime(.08, t); g.gain.exponentialRampToValueAtTime(.001, t + d[2]);
+    o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + d[2] + .02);
+  } catch (e) {}
+}
+
+function burst(x, y, c) { for (var i = 0; i < 9; i++) PT.push({x:x, y:y, vx:(Math.random() - .5) * 220, vy:-Math.random() * 180, l:.5, c:c}); }
+
+function assist() {
+  if (mode !== "play" || done || NC > 0) return;
+  var t = null, bd = 1e9;
+  M.forEach(function (m) { if (!m.a || (TUTON && !m.tut)) return; var d = Math.abs(m.x - NX); if (d < bd && d < 380 && Math.abs(m.y - NY) < 170) { bd = d; t = m; } });
+  if (!t) { P.msg = .8; P.mt = "NO TARGET"; return; }
+  var dx = t.x + 8 - NX, dy = t.y + 10 - NY, d2 = Math.hypot(dx, dy) || 1;
+  S.push({x:NX + 8, y:NY + 8, w:9, h:9, vx:dx / d2 * 360, vy:dy / d2 * 360, e:0, life:3, grav:0, p:0, fire:1});
+  NC = 6; NF = .25; EV.assist++; sfx("fire");
+}
+
+function hurt() { P.hp--; P.inv = 1.2; P.vy = -200; sfx("hurt"); SH = 8; burst(P.x + 7, P.y + 12, "#ff5a7a"); }
 
 function fire(m) {
   var sx = m.x + 8, sy = m.y + 8, tx = P.x + P.w / 2, ty = P.y + P.h / 2, d = Math.hypot(tx - sx, ty - sy) || 1;
   S.push({x:sx, y:sy, w:7, h:7, vx:(tx - sx) / d * 150, vy:(ty - sy) / d * 150, e:1, life:5, grav:0});
 }
-
 
 function ret(s, fast) {
   var t = null, bd = 1e9;
@@ -93,6 +126,7 @@ function ret(s, fast) {
     if (d < bd && d < 420) { bd = d; t = m; }
   });
   var tx = t ? t.x + 8 : s.x + P.f * 300, ty = t ? t.y + 10 : s.y;
+  if (P.at > 0) { tx = P.ax; ty = P.ay; M.forEach(function (m) { if (m.a && Math.abs(P.ax - m.x - 8) < 26 && Math.abs(P.ay - m.y - 12) < 30) { tx = m.x + 8; ty = m.y + 10; } }); }
   var dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy) || 1;
   var sp = fast ? 520 : 330; s.vx = dx / d * sp; s.vy = dy / d * sp; s.grav = 0; s.life = 3; s.p = fast ? 1 : 0;
   if (P.lob) { s.vy -= 160; s.grav = 1; }
@@ -101,19 +135,22 @@ function ret(s, fast) {
 function upd(dt) {
   if (done) return;
   var dir = K.r - K.l; P.vx = dir * 140; if (dir) P.f = dir;
-  if (jumpP) { jumpP = 0; if (P.g) { P.vy = -340; P.g = 0; } }
+  if (jumpP) { jumpP = 0; if (P.g) { P.vy = -340; P.g = 0; EV.jump++; } }
+  if (chg && swp >= 0) P.at = .6;
   if (chg && P.cd <= 0) P.ch = Math.min(.7, P.ch + dt);
-  if (rel) { rel = 0; chg = 0; if (P.cd <= 0) { var sm = P.ch >= .35; P.sm = sm; P.sw = sm ? .22 : .18; P.cd = sm ? .7 : .35; P.lob = !P.g; P.sid++; } P.ch = 0; }
-  P.vy += G * dt; move(P, dt);
-  P.sw -= dt; P.cd -= dt; P.inv -= dt; P.msg -= dt; T += dt;
+  if (rel) { rel = 0; chg = 0; if (P.cd <= 0) { var sm = P.ch >= .35; P.sm = sm; P.sw = sm ? .22 : .18; P.cd = sm ? .7 : .35; P.lob = !P.g; P.sid++; if (P.at > 0) P.f = P.ax > P.x ? 1 : -1; sfx(sm ? "smash" : "swing"); EV.swing++; if (sm) EV.smash++; } P.ch = 0; }
+  P.vy += G * dt; move(P, dt); if (TUTON && P.x > 480) P.x = 480;
+  P.sw -= dt; P.cd -= dt; P.inv -= dt; P.msg -= dt; T += dt; P.at -= dt; NC -= dt; NF -= dt; NQT -= dt; SH = Math.max(0, SH - 60 * dt);
+  if (!TUTON && SCRIPT.quips && T - NQL > 14) { NQL = T; NQS = SCRIPT.quips[NQI++ % SCRIPT.quips.length]; NQT = 3.2; }
   Hs.forEach(function (h) { if (h.a && P.hp < 3 && hit(P, h)) { h.a = 0; P.hp++; } });
   D.forEach(function (d) { if (d.a !== 0 && P.x < d.x + 10 && P.x + P.w > d.x && P.y < d.y + 10 && P.y + P.h > d.y) {
-    if (d.k === "h" && P.hp < 3) { P.hp++; d.a = 0; } else if (d.k === "p") { P.pw = 1; d.a = 0; } } });
+    if (d.k === "h" && P.hp < 3) { P.hp++; d.a = 0; sfx("pick"); } else if (d.k === "p") { P.pw = 1; d.a = 0; sfx("pick"); } } });
   D = D.filter(function (d) { return d.a !== 0; });
   var bw = P.sm ? 48 : 30, hb = P.sw > 0 ? {x:P.f > 0 ? P.x + P.w : P.x - bw, y:P.y - 6, w:bw, h:P.h + 10} : null;
 
   M.forEach(function (m) {
     if (!m.a) return;
+    if (TUTON && !m.tut) return;
     if (hb && hit(hb, m) && m.hs !== P.sid) { m.hs = P.sid; strike(m, 0, P.sm); if (!m.a) return; }
     if (P.inv <= 0 && m.st <= 0 && hit(P, m)) hurt();
     var dx = P.x - m.x; m.cl -= dt;
@@ -127,7 +164,7 @@ function upd(dt) {
     s.life -= dt; if (s.grav) s.vy += G * .5 * dt;
     s.x += s.vx * dt; s.y += s.vy * dt;
     if (s.e) {
-      if (hb && hit(hb, s)) { var pf = P.sm || P.sw > .11 || P.pw; s.e = 0; ret(s, pf); if (pf) { P.msg = .6; P.mt = P.sm ? "SMASH!" : P.pw ? "TURBO!" : "PARRY!"; P.pw = 0; } }
+      if (hb && hit(hb, s)) { var pf = P.sm || P.sw > .11 || P.pw; s.e = 0; ret(s, pf); if (pf) { P.msg = .6; P.mt = P.sm ? "SMASH!" : P.pw ? "TURBO!" : "PARRY!"; P.pw = 0; sfx("parry"); SH = 4; } }
       else if (P.inv <= 0 && hit(P, s)) { s.life = 0; hurt(); }
     } else {
       M.forEach(function (m) { if (m.a && hit(m, s) && m.hs !== s) { m.hs = s; var ok = strike(m, s); if (!s.p || !ok) s.life = 0; } });
@@ -135,6 +172,8 @@ function upd(dt) {
     plats.forEach(function (p) { if (!p.o && hit(p, s)) s.life = 0; });
   });
   S = S.filter(function (s) { return s.life > 0; });
+  PT.forEach(function (p) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 600 * dt; p.l -= dt; });
+  PT = PT.filter(function (p) { return p.l > 0; });
 
   if (P.x > LW - 90 && !done) { done = true; onLevelDone(); }
   cps.forEach(function (c) { if (P.x > c.x) P.cp = c; });
@@ -144,10 +183,10 @@ function upd(dt) {
 
 function draw() {
   cx.fillStyle = "#16222b"; cx.fillRect(0, 0, W, H);
-  var cam = Math.max(0, Math.min(LW - W, P.x - W / 2 + 7));
-  cx.save(); cx.translate(Math.round(-cam), 0);
+  var cam = Math.max(0, Math.min(LW - W, P.x - W / 2 + 7)); CAM = cam;
+  cx.save(); cx.translate(Math.round(-cam + (SH > 0 ? (Math.random() - .5) * SH : 0)), SH > 0 ? Math.round((Math.random() - .5) * SH) : 0);
   cx.fillStyle = "#1d2d38";
-  for (var i = 0; i < LW; i += 160) cx.fillRect(i + 10, 60, 60, 150);
+  for (var i = 0; i < LW; i += 160) { cx.fillStyle = "#f4a259"; cx.fillRect(i + 10, 60, 60, 80); cx.fillStyle = "#c8553d"; cx.fillRect(i + 10, 140, 60, 70); cx.fillStyle = "#1d2d38"; cx.fillRect(i + 38, 60, 4, 150); cx.fillRect(i + 10, 98, 60, 3); cx.fillStyle = "#e8eee2"; cx.fillRect(i + 90, 24, 44, 4); }
   plats.forEach(function (p) { cx.fillStyle = p.o ? "#6b5a3a" : "#2c3c46"; cx.fillRect(p.x, p.y, p.w, p.h); });
   cx.fillStyle = "#8a2a2a"; cx.fillRect(LW - 70, 224, 40, 56);
   cx.fillStyle = "#e8eee2"; cx.font = "10px Georgia"; cx.fillText("COURT", LW - 69, 218);
@@ -162,18 +201,22 @@ function draw() {
   cx.fillStyle = "#ff5a7a"; cx.font = "14px Georgia";
   Hs.forEach(function (h) { if (h.a) cx.fillText("\u2665", h.x - 2, h.y + 12); });
   D.forEach(function (d) { cx.fillStyle = d.k === "h" ? "#ff5a7a" : "#ffd24b"; cx.fillRect(d.x, d.y, 10, 10); cx.fillStyle = "#16222b"; cx.font = "8px Georgia"; cx.fillText(d.k === "h" ? "+" : "T", d.x + 2, d.y + 8); });
-  S.forEach(function (s) { cx.fillStyle = s.e ? "#ffd24b" : "#7df0a0"; cx.fillRect(s.x, s.y, s.w, s.h); });
+  S.forEach(function (s) { cx.fillStyle = s.fire ? "#ff7a3a" : s.e ? "#ffd24b" : "#7df0a0"; cx.fillRect(s.x, s.y, s.w, s.h); });
   NX += (P.x - P.f * 26 - NX) * .08; NY += (Math.min(P.y, 254) - NY) * .15; spr("neel", NX - 1, NY, P.f < 0);
   if (P.inv <= 0 || ((P.inv * 10) | 0) % 2) spr("adbhut", P.x - 1, P.y, P.f < 0);
   if (P.sw > 0) { var bw = P.sm ? 48 : 30; cx.fillStyle = P.sm ? "#ffd24b" : "#fff"; cx.fillRect(P.f > 0 ? P.x + P.w : P.x - bw, P.y + 4, bw, P.sm ? 8 : 4); }
   if (chg && P.ch > .05) { cx.fillStyle = P.ch >= .35 ? "#ffd24b" : "#fff"; cx.fillRect(P.x - 4, P.y - 8, 22 * P.ch / .7, 3); }
+  PT.forEach(function (p) { cx.fillStyle = p.c; cx.fillRect(p.x, p.y, 3, 3); });
+  if (NF > 0) { cx.fillStyle = "#ff7a3a"; cx.fillRect(NX + (P.f > 0 ? 14 : -20), NY + 8, 18, 4); }
+  if (NQT > 0) { cx.font = "9px Georgia"; var qw = cx.measureText(NQS).width; cx.fillStyle = "rgba(10,14,18,.85)"; cx.fillRect(NX - qw / 2, NY - 28, qw + 8, 14); cx.fillStyle = "#8fe0a8"; cx.fillText(NQS, NX - qw / 2 + 4, NY - 18); }
   if (P.msg > 0) { cx.fillStyle = "#7df0a0"; cx.font = "bold 14px Georgia"; cx.fillText(P.mt, P.x - 12, P.y - 12); }
   cx.restore();
 
   cx.fillStyle = "#e8eee2"; cx.font = "16px Georgia"; cx.fillText("\u2665 ".repeat(Math.max(P.hp, 0)), 10, 24);
   cx.font = "10px Georgia"; cx.globalAlpha = .6;
-  cx.fillText("Tap SWING to hit, hold to charge a SMASH. Stun, then finish. Shields: hit from behind or lob. T = turbo shuttle.", 10, 40);
+  cx.fillText("Tap the screen to swing there. Hold = SMASH. FIRE = Neel (melts shields). T = turbo.", 10, 40);
   if (P.pw) { cx.globalAlpha = 1; cx.fillStyle = "#ffd24b"; cx.fillText("TURBO READY", 90, 24); }
+  cx.globalAlpha = 1; cx.font = "10px Georgia"; cx.fillStyle = NC > 0 ? "#aab6c0" : "#ff9a5a"; cx.fillText(NC > 0 ? "NEEL " + Math.ceil(NC) + "s" : "NEEL READY - FIRE", 250, 24);
   cx.globalAlpha = 1;
   if (done) {
     cx.fillStyle = "rgba(14,22,27,.85)"; cx.fillRect(0, 0, W, H);
