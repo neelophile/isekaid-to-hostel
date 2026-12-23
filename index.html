@@ -229,7 +229,12 @@
     stamp.classList.add("hit");
     thud();
     try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(function () {}); } catch (e) {}
-    setTimeout(function () { slip.style.display = "none"; startGame(); }, 1100);
+    setTimeout(function () {
+      var miss = [["spr","sprites.js"],["reset","play.js"],["say","talk.js"],["SCRIPT","script.js"],["startGame","main.js"]]
+        .filter(function (p) { return typeof window[p[0]] === "undefined"; }).map(function (p) { return p[1]; });
+      if (miss.length) { stamp.textContent = "NOT LOADED: " + miss.join(", "); stamp.style.fontSize = ".7rem"; return; }
+      slip.style.display = "none"; startGame();
+    }, 1100);
   }
 
   slip.addEventListener("click", begin);
