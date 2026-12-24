@@ -18,7 +18,7 @@ var SCRIPT = {
     {s:"", t:"They walk out the door.", bg:"corridor", a:[["adbhut",160,254],["neel",110,254]], rk:0},
     {s:"ADBHUT", t:"The corridor is empty. What's that shining light?", rk:1},
     {s:"ADBHUT", t:"Woah, that's the racket Mahi gifted me. Why is it brimming with electricity?"},
-    {s:"NEEL", t:"(Paste your 440-volt line here.)"},
+    {s:"NEEL", t:"Lage 440 volt choone se tere."},
     {s:"", t:"Adbhut picks up the racket. He feels powered up.", rk:0, eq:1, anim:"flash"},
     {s:"ADBHUT", t:"Now we're talking."},
     {s:"NEEL", t:"Look, there's another one. It's brimming with fire.", rk:2}
