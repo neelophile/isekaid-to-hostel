@@ -2,9 +2,11 @@
 var cv = document.getElementById("c"), cx = cv.getContext("2d");
 var W = 640, H = 320, G = 900, LW = 2600;
 cv.width = W; cv.height = H;
+
 function fit() { var s = Math.min(innerWidth / W, innerHeight / H); cv.style.width = W * s + "px"; cv.style.height = H * s + "px"; }
 addEventListener("resize", fit); fit();
 
+// platforms: o = one-way (jump up through them)
 var plats = [
   {x:0,y:280,w:780,h:40},{x:900,y:280,w:600,h:40},{x:1650,y:280,w:950,h:40},
   {x:1520,y:250,w:50,h:10,o:1},{x:1585,y:250,w:50,h:10,o:1},
@@ -14,7 +16,7 @@ var plats = [
 
 var K = {l:0, r:0}, jumpP = 0, swingP = 0, P, M, S, Hs, done = false, T = 0, sp = 0, fin = 0, chg = 0, rel = 0, D = [];
 var cps = [{x:40},{x:700},{x:1440}], NX = 0, NY = 0;
-var CAM = 0, SH = 0, PT = [], NC = 0, NF = 0, NQT = 0, NQS = "", NQL = 0, NQI = 0, TUTON = false, TM = null, EV = {jump:0, swing:0, smash:0, assist:0};
+var CAM = 0, SH = 0, PT = [], NC = 0, NF = 0, NQT = 0, NQS = "", NQL = 0, NQI = 0, TUTON = false, TM = null, EV = {jump:0, swing:0, smash:0, assist:0, drop:0, slice:0};
 
 function bind(id, fn, up) {
   var e = document.getElementById(id);
@@ -36,24 +38,25 @@ addEventListener("keydown", function (e) {
   if (e.key === " " || e.key === "ArrowUp" || e.key === "w") { jumpP = 1; e.preventDefault(); }
   if (e.key === "j" || e.key === "x" || e.key === "z") chg = 1;
 });
-
 addEventListener("keyup", function (e) { if (km[e.key]) K[km[e.key]] = 0; if ((e.key === "j" || e.key === "x" || e.key === "z") && chg) rel = 1; });
-
 addEventListener("pointerdown", function () { onTap(); });
 var swp = -1;
+
+// tap or click anywhere on the playfield = swing toward that spot (hold to charge a smash)
 cv.addEventListener("pointerdown", function (e) {
   if (mode !== "play" || done) return;
   var r = cv.getBoundingClientRect();
   P.ax = (e.clientX - r.left) * W / r.width + CAM; P.ay = (e.clientY - r.top) * H / r.height; P.at = .6;
-  chg = 1; swp = e.pointerId; e.preventDefault();
+  chg = 1; swp = e.pointerId; P.gx0 = P.gx1 = e.clientX; P.gy0 = P.gy1 = e.clientY; e.preventDefault();
 });
 addEventListener("pointerup", function (e) { if (e.pointerId === swp) { swp = -1; if (chg) rel = 1; } });
 addEventListener("pointercancel", function (e) { if (e.pointerId === swp) { swp = -1; chg = 0; P.ch = 0; } });
+addEventListener("pointermove", function (e) { if (e.pointerId === swp) { P.gx1 = e.clientX; P.gy1 = e.clientY; } });
 
 function mob(x, y, k) { k = k || "c"; var f = k === "f"; return {x:x, y:y, by:y, w:f ? 14 : 16, h:f ? 10 : 26, a:1, t:1 + Math.random() * 1.5, k:k, st:0, f:1, cl:0}; }
 
 function reset() {
-  P = {x:40, y:240, w:14, h:26, vx:0, vy:0, g:0, f:1, sw:0, cd:0, hp:3, inv:0, lob:0, msg:0, sid:0, ch:0, sm:false, pw:0, mt:"", ax:0, ay:0, at:0, cp:cps[0]};
+  P = {x:40, y:240, w:14, h:26, vx:0, vy:0, g:0, f:1, sw:0, cd:0, hp:3, inv:0, lob:0, msg:0, sid:0, ch:0, sm:false, pw:0, mt:"", ax:0, ay:0, at:0, gx0:0, gy0:0, gx1:0, gy1:0, kind:"shot", sdx:0, sdy:0, cp:cps[0]};
   M = [mob(600,254), mob(950,254,"s"), mob(1250,254), mob(1800,254), mob(2100,254,"s"), mob(555,144), mob(1130,174), mob(1430,134), mob(2030,164,"s"), mob(700,150,"f"), mob(1250,120,"f"), mob(1900,140,"f")];
   Hs = [{x:340,y:200},{x:795,y:200},{x:1730,y:200}].map(function (h) { return {x:h.x, y:h.y, w:10, h:10, a:1}; });
   S = []; D = []; done = false; sp = 0; fin = 0; chg = 0; rel = 0; NX = P.x - 20; NY = P.y; PT = []; NC = 0; SH = 0; TM = null;
@@ -75,6 +78,7 @@ function move(o, dt) {
   });
 }
 
+// stun, then finish. A shield blocks flat hits from the side it faces; hit it from behind, lob it, or smash it.
 function drop(m) {
   var r = Math.random(), k = r < .3 ? "h" : r < .55 ? "p" : "";
   if (k) D.push({x:m.x + 2, y:m.y + m.h - 12, k:k});
@@ -82,9 +86,13 @@ function drop(m) {
 
 function strike(m, s, force) {
   var ax = s ? s.x : P.x + P.w / 2, flat = s ? !s.grav : !P.lob;
-  if (m.k === "s" && m.st <= 0 && !force && flat && !(s && s.fire) && (ax < m.x + 8 ? -1 : 1) === m.f) { m.cl = .3; m.sc = (m.sc || 0) + 1; sfx("clink"); if (m.sc < 2) return false; m.sc = 0; }
+  if (m.k === "s" && m.st <= 0 && !force && flat && !(s && (s.fire || s.ign)) && (ax < m.x + 8 ? -1 : 1) === m.f) { m.cl = .3; m.sc = (m.sc || 0) + 1; sfx("clink"); if (m.sc < 2) return false; m.sc = 0; }
   if (m.k === "f" || force || m.st > 0) { m.a = 0; drop(m); burst(m.x + 8, m.y + 12, "#ffd24b"); sfx("die"); SH = 6; } else { m.st = 5; burst(m.x + 8, m.y + 12, "#8fb0ff"); sfx("hit"); }
   return true;
+}
+function dropBoom(s) {
+  burst(s.x, s.y, "#7fd8ff"); sfx("hit");
+  M.forEach(function (m) { if (m.a && Math.abs(m.x + 8 - s.x) < 46 && Math.abs(m.y + 13 - s.y) < 50 && !(TUTON && !m.tut)) strike(m, s); });
 }
 
 function sfx(k) {
@@ -101,6 +109,7 @@ function sfx(k) {
 
 function burst(x, y, c) { for (var i = 0; i < 9; i++) PT.push({x:x, y:y, vx:(Math.random() - .5) * 220, vy:-Math.random() * 180, l:.5, c:c}); }
 
+// assist character shots
 function assist() {
   if (mode !== "play" || done || NC > 0) return;
   var t = null, bd = 1e9;
@@ -118,6 +127,7 @@ function fire(m) {
   S.push({x:sx, y:sy, w:7, h:7, vx:(tx - sx) / d * 150, vy:(ty - sy) / d * 150, e:1, life:5, grav:0});
 }
 
+// return a shuttle toward the nearest mob (assisted aim); airborne swing = lob
 function ret(s, fast) {
   var t = null, bd = 1e9;
   M.forEach(function (m) {
@@ -129,7 +139,9 @@ function ret(s, fast) {
   if (P.at > 0) { tx = P.ax; ty = P.ay; M.forEach(function (m) { if (m.a && Math.abs(P.ax - m.x - 8) < 26 && Math.abs(P.ay - m.y - 12) < 30) { tx = m.x + 8; ty = m.y + 10; } }); }
   var dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy) || 1;
   var sp = fast ? 520 : 330; s.vx = dx / d * sp; s.vy = dy / d * sp; s.grav = 0; s.life = 3; s.p = fast ? 1 : 0;
-  if (P.lob) { s.vy -= 160; s.grav = 1; }
+  if (P.kind === "drop") { var T0 = .6, gg = G * .5; s.vx = (tx - s.x) / T0; s.vy = ((ty - s.y) - .5 * gg * T0 * T0) / T0; s.grav = 1; s.drop = 1; s.life = 4; s.p = 0; }
+  else if (P.kind === "slice") { var a1 = Math.atan2(dy, dx) + (P.sdx < 0 ? 1 : -1) * .8; s.vx = Math.cos(a1) * 360; s.vy = Math.sin(a1) * 360; s.sl = 1; s.ign = 1; s.tx = tx; s.ty = ty; s.grav = 0; }
+  else if (P.lob) { s.vy -= 160; s.grav = 1; }
 }
 
 function upd(dt) {
@@ -138,20 +150,24 @@ function upd(dt) {
   if (jumpP) { jumpP = 0; if (P.g) { P.vy = -340; P.g = 0; EV.jump++; } }
   if (chg && swp >= 0) P.at = .6;
   if (chg && P.cd <= 0) P.ch = Math.min(.7, P.ch + dt);
-  if (rel) { rel = 0; chg = 0; if (P.cd <= 0) { var sm = P.ch >= .35; P.sm = sm; P.sw = sm ? .22 : .18; P.cd = sm ? .7 : .35; P.lob = !P.g; P.sid++; if (P.at > 0) P.f = P.ax > P.x ? 1 : -1; sfx(sm ? "smash" : "swing"); EV.swing++; if (sm) EV.smash++; } P.ch = 0; }
+  if (rel) { rel = 0; chg = 0; if (P.cd <= 0) { var sm = P.ch >= .35, dx0 = P.gx1 - P.gx0, dy0 = P.gy1 - P.gy0;
+    // the four badminton shots: SMASH (hold), SLICE (swipe), DROP (tap close), SHOT (tap far)
+    P.kind = sm ? "smash" : (P.at > 0 && Math.hypot(dx0, dy0) > 36) ? "slice" : (P.at > 0 && P.g && Math.abs(P.ax - P.x) < 90) ? "drop" : "shot";
+    P.sdx = dx0; P.sdy = dy0; P.sm = sm; P.sw = sm ? .22 : .18; P.cd = sm ? .7 : .35; P.lob = !P.g; P.sid++; if (P.at > 0) P.f = P.ax > P.x ? 1 : -1; sfx(sm ? "smash" : "swing"); EV.swing++; if (sm) EV.smash++; if (P.kind === "drop") EV.drop++; if (P.kind === "slice") EV.slice++;
+      if (P.kind !== "shot") { P.msg = .5; P.mt = P.kind.toUpperCase() + "!"; } } P.ch = 0; }
   P.vy += G * dt; move(P, dt); if (TUTON && P.x > 480) P.x = 480;
   P.sw -= dt; P.cd -= dt; P.inv -= dt; P.msg -= dt; T += dt; P.at -= dt; NC -= dt; NF -= dt; NQT -= dt; SH = Math.max(0, SH - 60 * dt);
   if (!TUTON && SCRIPT.quips && T - NQL > 14) { NQL = T; NQS = SCRIPT.quips[NQI++ % SCRIPT.quips.length]; NQT = 3.2; }
   Hs.forEach(function (h) { if (h.a && P.hp < 3 && hit(P, h)) { h.a = 0; P.hp++; } });
   D.forEach(function (d) { if (d.a !== 0 && P.x < d.x + 10 && P.x + P.w > d.x && P.y < d.y + 10 && P.y + P.h > d.y) {
-    if (d.k === "h" && P.hp < 3) { P.hp++; d.a = 0; sfx("pick"); } else if (d.k === "p") { P.pw = 1; d.a = 0; sfx("pick"); } } });
+    if (d.k === "h" && P.hp < 3) { P.hp++; d.a = 0; sfx("pick"); } else if (d.k === "p") { P.pw = 1; d.a = 0; sfx("pick"); P.msg = 1.4; P.mt = "TURBO ARMED!"; } } });
   D = D.filter(function (d) { return d.a !== 0; });
   var bw = P.sm ? 48 : 30, hb = P.sw > 0 ? {x:P.f > 0 ? P.x + P.w : P.x - bw, y:P.y - 6, w:bw, h:P.h + 10} : null;
 
   M.forEach(function (m) {
     if (!m.a) return;
     if (TUTON && !m.tut) return;
-    if (hb && hit(hb, m) && m.hs !== P.sid) { m.hs = P.sid; strike(m, 0, P.sm); if (!m.a) return; }
+    if (hb && hit(hb, m) && m.hs !== P.sid) { m.hs = P.sid; strike(m, {x:P.x + P.w / 2, grav:P.lob || P.kind === "drop", fire:P.kind === "slice"}, P.sm); if (!m.a) return; }
     if (P.inv <= 0 && m.st <= 0 && hit(P, m)) hurt();
     var dx = P.x - m.x; m.cl -= dt;
     if (m.st > 0) { m.st -= dt; return; }
@@ -163,13 +179,14 @@ function upd(dt) {
   S.forEach(function (s) {
     s.life -= dt; if (s.grav) s.vy += G * .5 * dt;
     s.x += s.vx * dt; s.y += s.vy * dt;
+    if (s.sl && !s.e) { var ca = Math.atan2(s.vy, s.vx), df = Math.atan2(s.ty - s.y, s.tx - s.x) - ca, spd = Math.hypot(s.vx, s.vy); df = Math.atan2(Math.sin(df), Math.cos(df)); ca += Math.max(-4 * dt, Math.min(4 * dt, df)); s.vx = Math.cos(ca) * spd; s.vy = Math.sin(ca) * spd; }
     if (s.e) {
       if (hb && hit(hb, s)) { var pf = P.sm || P.sw > .11 || P.pw; s.e = 0; ret(s, pf); if (pf) { P.msg = .6; P.mt = P.sm ? "SMASH!" : P.pw ? "TURBO!" : "PARRY!"; P.pw = 0; sfx("parry"); SH = 4; } }
       else if (P.inv <= 0 && hit(P, s)) { s.life = 0; hurt(); }
     } else {
       M.forEach(function (m) { if (m.a && hit(m, s) && m.hs !== s) { m.hs = s; var ok = strike(m, s); if (!s.p || !ok) s.life = 0; } });
     }
-    plats.forEach(function (p) { if (!p.o && hit(p, s)) s.life = 0; });
+    plats.forEach(function (p) { if (!p.o && hit(p, s)) { if (s.drop && s.life > 0) dropBoom(s); s.life = 0; } });
   });
   S = S.filter(function (s) { return s.life > 0; });
   PT.forEach(function (p) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 600 * dt; p.l -= dt; });
@@ -178,7 +195,7 @@ function upd(dt) {
   if (P.x > LW - 90 && !done) { done = true; onLevelDone(); }
   cps.forEach(function (c) { if (P.x > c.x) P.cp = c; });
   if (P.y > H + 50) { P.hp--; P.x = P.cp.x; P.y = 250; P.vy = 0; P.inv = 1.2; }
-  if (P.hp <= 0) reset();
+  if (P.hp <= 0) { mode = "over"; OT = 0; showPad(false); sfx("die"); }
 }
 
 function draw() {
@@ -200,9 +217,10 @@ function draw() {
   });
   cx.fillStyle = "#ff5a7a"; cx.font = "14px Georgia";
   Hs.forEach(function (h) { if (h.a) cx.fillText("\u2665", h.x - 2, h.y + 12); });
-  D.forEach(function (d) { cx.fillStyle = d.k === "h" ? "#ff5a7a" : "#ffd24b"; cx.fillRect(d.x, d.y, 10, 10); cx.fillStyle = "#16222b"; cx.font = "8px Georgia"; cx.fillText(d.k === "h" ? "+" : "T", d.x + 2, d.y + 8); });
-  S.forEach(function (s) { cx.fillStyle = s.fire ? "#ff7a3a" : s.e ? "#ffd24b" : "#7df0a0"; cx.fillRect(s.x, s.y, s.w, s.h); });
+  D.forEach(function (d) { cx.fillStyle = d.k === "h" ? "#ff5a7a" : "#ffd24b"; cx.fillRect(d.x, d.y, 10, 10); cx.fillStyle = "#16222b"; cx.font = "8px Georgia"; cx.fillText(d.k === "h" ? "+" : "!", d.x + 3, d.y + 8); });
+  S.forEach(function (s) { cx.fillStyle = s.fire ? "#ff7a3a" : s.sl ? "#7fd8ff" : s.drop ? "#d6f1ff" : s.e ? "#ffd24b" : "#7df0a0"; cx.fillRect(s.x, s.y, s.w, s.h); });
   NX += (P.x - P.f * 26 - NX) * .08; NY += (Math.min(P.y, 254) - NY) * .15; spr("neel", NX - 1, NY, P.f < 0);
+  if (P.pw) { cx.globalAlpha = .3 + Math.sin(T * 10) * .15; cx.fillStyle = "#ffd24b"; cx.fillRect(P.x - 3, P.y - 3, 20, 32); cx.globalAlpha = 1; }
   if (P.inv <= 0 || ((P.inv * 10) | 0) % 2) spr("adbhut", P.x - 1, P.y, P.f < 0);
   if (P.sw > 0) { var bw = P.sm ? 48 : 30; cx.fillStyle = P.sm ? "#ffd24b" : "#fff"; cx.fillRect(P.f > 0 ? P.x + P.w : P.x - bw, P.y + 4, bw, P.sm ? 8 : 4); }
   if (chg && P.ch > .05) { cx.fillStyle = P.ch >= .35 ? "#ffd24b" : "#fff"; cx.fillRect(P.x - 4, P.y - 8, 22 * P.ch / .7, 3); }
@@ -214,7 +232,7 @@ function draw() {
 
   cx.fillStyle = "#e8eee2"; cx.font = "16px Georgia"; cx.fillText("\u2665 ".repeat(Math.max(P.hp, 0)), 10, 24);
   cx.font = "10px Georgia"; cx.globalAlpha = .6;
-  cx.fillText("Tap the screen to swing there. Hold = SMASH. FIRE = Neel (melts shields). T = turbo.", 10, 40);
+  cx.fillText("Tap=shot, tap near=DROP, swipe=SLICE, hold=SMASH. FIRE=Neel. Walk over a yellow ! for turbo.", 10, 40);
   if (P.pw) { cx.globalAlpha = 1; cx.fillStyle = "#ffd24b"; cx.fillText("TURBO READY", 90, 24); }
   cx.globalAlpha = 1; cx.font = "10px Georgia"; cx.fillStyle = NC > 0 ? "#aab6c0" : "#ff9a5a"; cx.fillText(NC > 0 ? "NEEL " + Math.ceil(NC) + "s" : "NEEL READY - FIRE", 250, 24);
   cx.globalAlpha = 1;
@@ -228,5 +246,4 @@ function draw() {
     cx.textAlign = "left";
   }
 }
-
 

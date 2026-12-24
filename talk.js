@@ -1,3 +1,4 @@
+// Dialogue + cutscene engine. Tap anywhere to advance. Each speaker has their own 8-bit voice pitch.
 var talk = {steps:[], i:0, c:0, lb:0, cb:null, a:[], rk:0, bg:"room"};
 var VOICE = {ADBHUT:300, NEEL:210, RAVINDRA:100, KRISHNA:360, PATTNAYAK:430};
 var COL = {ADBHUT:"#8fb0ff", NEEL:"#8fe0a8", RAVINDRA:"#ff8a8a", KRISHNA:"#ffd27a", PATTNAYAK:"#d9a6ff"};
@@ -84,6 +85,18 @@ function talkDraw() {
   if (st.s) { cx.fillStyle = COL[st.s] || "#fff"; cx.fillText(st.s, tx, H - 68); }
   cx.fillStyle = st.s ? "#e8eee2" : "#aab6c0";
   wrapDraw(st.t, talk.c | 0, tx, H - 50, W - tx - 22, 16);
+  if (talk.c >= st.t.length && ((Date.now() / 400) | 0) % 2) cx.fillText("\u25BC", W - 34, H - 16);
+}
+
+function boxDraw() {
+  if (!talk.steps.length) return;
+  var st = talk.steps[talk.i], fk = FACE[st.s], tx = fk ? 70 : 22;
+  cx.fillStyle = "rgba(10,14,18,.88)"; cx.fillRect(10, H - 86, W - 20, 78);
+  cx.strokeStyle = "#e8eee2"; cx.strokeRect(10.5, H - 85.5, W - 21, 77);
+  cx.font = '10px "Press Start 2P", monospace';
+  if (fk) face(fk, 20, H - 80, 5);
+  if (st.s) { cx.fillStyle = COL[st.s] || "#fff"; cx.fillText(st.s, tx, H - 68); }
+  cx.fillStyle = "#e8eee2"; wrapDraw(st.t, talk.c | 0, tx, H - 50, W - tx - 22, 16);
   if (talk.c >= st.t.length && ((Date.now() / 400) | 0) % 2) cx.fillText("\u25BC", W - 34, H - 16);
 }
 
