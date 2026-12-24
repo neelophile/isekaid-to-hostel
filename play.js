@@ -4,6 +4,7 @@ var W = 640, H = 320, G = 900, LW = 2600;
 cv.width = W; cv.height = H;
 
 function fit() { var s = Math.min(innerWidth / W, innerHeight / H); cv.style.width = W * s + "px"; cv.style.height = H * s + "px"; }
+
 addEventListener("resize", fit); fit();
 
 // platforms: o = one-way (jump up through them)
@@ -39,9 +40,8 @@ addEventListener("keydown", function (e) {
   if (e.key === "j" || e.key === "x" || e.key === "z") chg = 1;
 });
 addEventListener("keyup", function (e) { if (km[e.key]) K[km[e.key]] = 0; if ((e.key === "j" || e.key === "x" || e.key === "z") && chg) rel = 1; });
-addEventListener("pointerdown", function () { onTap(); });
+addEventListener("pointerdown", function (e) { onTap(e); });
 var swp = -1;
-
 // tap or click anywhere on the playfield = swing toward that spot (hold to charge a smash)
 cv.addEventListener("pointerdown", function (e) {
   if (mode !== "play" || done) return;
@@ -90,6 +90,56 @@ function strike(m, s, force) {
   if (m.k === "f" || force || m.st > 0) { m.a = 0; drop(m); burst(m.x + 8, m.y + 12, "#ffd24b"); sfx("die"); SH = 6; } else { m.st = 5; burst(m.x + 8, m.y + 12, "#8fb0ff"); sfx("hit"); }
   return true;
 }
+
+var B = null, ARENA = "", BD = {krishna:{n:"KRISHNA", hp:8, sp:"krishna"}};
+
+// Boss arena: flat court, fixed camera. Krishna: volley, one summon, then a slow dash at half health.
+function startArena(k) {
+  plats = [{x:0,y:280,w:640,h:40}]; LW = 640; cps = [{x:40}];
+  reset(); M = []; Hs = []; D = []; TUTON = false;
+  P.x = 60; P.y = 250; NX = 40; NY = 250;
+  B = {k:k, x:480, y:241, w:24, h:39, hp:BD[k].hp, max:BD[k].hp, f:-1, act:"idle", t:1.6, fl:0, ih:0, sum:0, vx:0};
+  ARENA = k;
+}
+
+function hitBoss(d) {
+  if (B.ih > 0) return;
+  B.hp -= d * (B.act === "rest" ? 2 : 1); B.fl = .2; B.ih = .25; burst(B.x + 12, B.y + 18, "#ffd24b"); sfx("hit"); SH = 5;
+}
+
+function bossUpd(dt, hb) {
+  if (!B) return;
+  B.fl -= dt; B.ih -= dt; B.t -= dt;
+  if (B.act !== "dash") B.f = P.x > B.x ? 1 : -1;
+  if (B.act === "idle") {
+    if (B.t <= 0) {
+      if (!B.sum && B.hp <= B.max * .7) { B.sum = 1; B.act = "summon"; B.t = .8; }
+      else if (B.hp <= B.max * .5 && Math.random() < .5) { B.act = "tele"; B.t = .8; }
+      else { B.act = "volley"; B.t = .6; }
+    }
+  } else if (B.act === "volley") {
+    if (B.t <= 0) {
+      for (var i = -1; i <= 1; i++) {
+        var a = Math.atan2(P.y + 12 - (B.y + 14), P.x + 7 - (B.x + 12)) + i * .22;
+        S.push({x:B.x + 12, y:B.y + 14, w:7, h:7, vx:Math.cos(a) * 170, vy:Math.sin(a) * 170, e:1, life:5, grav:0});
+      }
+      sfx("swing"); B.act = "idle"; B.t = 1.7;
+    }
+  } else if (B.act === "summon") {
+    if (B.t <= 0) { M.push(mob(40, 254)); M.push(mob(580, 254)); burst(48, 260, "#b3262e"); burst(588, 260, "#b3262e"); B.act = "idle"; B.t = 2; }
+  } else if (B.act === "tele") {
+    if (B.t <= 0) { B.act = "dash"; B.vx = P.x < B.x ? -320 : 320; B.t = 2; }
+  } else if (B.act === "dash") {
+    B.x += B.vx * dt;
+    if (B.x < 4 || B.x > 612) { B.x = Math.max(4, Math.min(612, B.x)); B.act = "rest"; B.t = 1.8; SH = 6; sfx("smash"); }
+  } else if (B.act === "rest") {
+    if (B.t <= 0) { B.act = "idle"; B.t = 1.2; }
+  }
+  if (B.act !== "rest" && P.inv <= 0 && hit(P, B)) hurt();
+  if (hb && hit(hb, B) && B.hs !== P.sid) { B.hs = P.sid; hitBoss(P.sm ? 3 : 1); }
+  if (B.hp <= 0) { burst(B.x + 12, B.y + 18, "#ffd24b"); burst(B.x + 12, B.y + 10, "#fff"); sfx("die"); var k = B.k; B = null; S = []; M = []; onBossDown(k); }
+}
+
 function dropBoom(s) {
   burst(s.x, s.y, "#7fd8ff"); sfx("hit");
   M.forEach(function (m) { if (m.a && Math.abs(m.x + 8 - s.x) < 46 && Math.abs(m.y + 13 - s.y) < 50 && !(TUTON && !m.tut)) strike(m, s); });
@@ -109,11 +159,12 @@ function sfx(k) {
 
 function burst(x, y, c) { for (var i = 0; i < 9; i++) PT.push({x:x, y:y, vx:(Math.random() - .5) * 220, vy:-Math.random() * 180, l:.5, c:c}); }
 
-// assist character shots
+// fire shot, ignores shield, 6s cooldown
 function assist() {
   if (mode !== "play" || done || NC > 0) return;
   var t = null, bd = 1e9;
   M.forEach(function (m) { if (!m.a || (TUTON && !m.tut)) return; var d = Math.abs(m.x - NX); if (d < bd && d < 380 && Math.abs(m.y - NY) < 170) { bd = d; t = m; } });
+  if (!t && B) t = {x:B.x + 4, y:B.y + 8};
   if (!t) { P.msg = .8; P.mt = "NO TARGET"; return; }
   var dx = t.x + 8 - NX, dy = t.y + 10 - NY, d2 = Math.hypot(dx, dy) || 1;
   S.push({x:NX + 8, y:NY + 8, w:9, h:9, vx:dx / d2 * 360, vy:dy / d2 * 360, e:0, life:3, grav:0, p:0, fire:1});
@@ -136,6 +187,7 @@ function ret(s, fast) {
     if (d < bd && d < 420) { bd = d; t = m; }
   });
   var tx = t ? t.x + 8 : s.x + P.f * 300, ty = t ? t.y + 10 : s.y;
+  if (!t && B) { tx = B.x + 12; ty = B.y + 18; }
   if (P.at > 0) { tx = P.ax; ty = P.ay; M.forEach(function (m) { if (m.a && Math.abs(P.ax - m.x - 8) < 26 && Math.abs(P.ay - m.y - 12) < 30) { tx = m.x + 8; ty = m.y + 10; } }); }
   var dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy) || 1;
   var sp = fast ? 520 : 330; s.vx = dx / d * sp; s.vy = dy / d * sp; s.grav = 0; s.life = 3; s.p = fast ? 1 : 0;
@@ -155,7 +207,7 @@ function upd(dt) {
     P.kind = sm ? "smash" : (P.at > 0 && Math.hypot(dx0, dy0) > 36) ? "slice" : (P.at > 0 && P.g && Math.abs(P.ax - P.x) < 90) ? "drop" : "shot";
     P.sdx = dx0; P.sdy = dy0; P.sm = sm; P.sw = sm ? .22 : .18; P.cd = sm ? .7 : .35; P.lob = !P.g; P.sid++; if (P.at > 0) P.f = P.ax > P.x ? 1 : -1; sfx(sm ? "smash" : "swing"); EV.swing++; if (sm) EV.smash++; if (P.kind === "drop") EV.drop++; if (P.kind === "slice") EV.slice++;
       if (P.kind !== "shot") { P.msg = .5; P.mt = P.kind.toUpperCase() + "!"; } } P.ch = 0; }
-  P.vy += G * dt; move(P, dt); if (TUTON && P.x > 480) P.x = 480;
+  P.vy += G * dt; move(P, dt); if (TUTON && P.x > 480) P.x = 480; if (P.x > LW - P.w) P.x = LW - P.w;
   P.sw -= dt; P.cd -= dt; P.inv -= dt; P.msg -= dt; T += dt; P.at -= dt; NC -= dt; NF -= dt; NQT -= dt; SH = Math.max(0, SH - 60 * dt);
   if (!TUTON && SCRIPT.quips && T - NQL > 14) { NQL = T; NQS = SCRIPT.quips[NQI++ % SCRIPT.quips.length]; NQT = 3.2; }
   Hs.forEach(function (h) { if (h.a && P.hp < 3 && hit(P, h)) { h.a = 0; P.hp++; } });
@@ -185,14 +237,16 @@ function upd(dt) {
       else if (P.inv <= 0 && hit(P, s)) { s.life = 0; hurt(); }
     } else {
       M.forEach(function (m) { if (m.a && hit(m, s) && m.hs !== s) { m.hs = s; var ok = strike(m, s); if (!s.p || !ok) s.life = 0; } });
+      if (B && hit(B, s) && B.hs !== s) { B.hs = s; hitBoss(s.fire || s.p ? 2 : 1); if (!s.p) s.life = 0; }
     }
     plats.forEach(function (p) { if (!p.o && hit(p, s)) { if (s.drop && s.life > 0) dropBoom(s); s.life = 0; } });
   });
   S = S.filter(function (s) { return s.life > 0; });
   PT.forEach(function (p) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 600 * dt; p.l -= dt; });
   PT = PT.filter(function (p) { return p.l > 0; });
+  bossUpd(dt, hb);
 
-  if (P.x > LW - 90 && !done) { done = true; onLevelDone(); }
+  if (!ARENA && P.x > LW - 90 && !done) { done = true; onLevelDone(); }
   cps.forEach(function (c) { if (P.x > c.x) P.cp = c; });
   if (P.y > H + 50) { P.hp--; P.x = P.cp.x; P.y = 250; P.vy = 0; P.inv = 1.2; }
   if (P.hp <= 0) { mode = "over"; OT = 0; showPad(false); sfx("die"); }
@@ -205,6 +259,7 @@ function draw() {
   cx.fillStyle = "#1d2d38";
   for (var i = 0; i < LW; i += 160) { cx.fillStyle = "#f4a259"; cx.fillRect(i + 10, 60, 60, 80); cx.fillStyle = "#c8553d"; cx.fillRect(i + 10, 140, 60, 70); cx.fillStyle = "#1d2d38"; cx.fillRect(i + 38, 60, 4, 150); cx.fillRect(i + 10, 98, 60, 3); cx.fillStyle = "#e8eee2"; cx.fillRect(i + 90, 24, 44, 4); }
   plats.forEach(function (p) { cx.fillStyle = p.o ? "#6b5a3a" : "#2c3c46"; cx.fillRect(p.x, p.y, p.w, p.h); });
+  if (ARENA) { cx.fillStyle = "#e8eee2"; cx.fillRect(0, 281, LW, 2); cx.fillRect(318, 262, 4, 19); }
   cx.fillStyle = "#8a2a2a"; cx.fillRect(LW - 70, 224, 40, 56);
   cx.fillStyle = "#e8eee2"; cx.font = "10px Georgia"; cx.fillText("COURT", LW - 69, 218);
   M.forEach(function (m) {
@@ -219,6 +274,12 @@ function draw() {
   Hs.forEach(function (h) { if (h.a) cx.fillText("\u2665", h.x - 2, h.y + 12); });
   D.forEach(function (d) { cx.fillStyle = d.k === "h" ? "#ff5a7a" : "#ffd24b"; cx.fillRect(d.x, d.y, 10, 10); cx.fillStyle = "#16222b"; cx.font = "8px Georgia"; cx.fillText(d.k === "h" ? "+" : "!", d.x + 3, d.y + 8); });
   S.forEach(function (s) { cx.fillStyle = s.fire ? "#ff7a3a" : s.sl ? "#7fd8ff" : s.drop ? "#d6f1ff" : s.e ? "#ffd24b" : "#7df0a0"; cx.fillRect(s.x, s.y, s.w, s.h); });
+  if (B) {
+    if (B.act === "tele") { cx.fillStyle = "rgba(255,90,90,.35)"; cx.fillRect(0, 262, LW, 18); cx.fillStyle = "#ff5a5a"; cx.font = "bold 16px monospace"; cx.fillText("!", B.x + 9, B.y - 4); }
+    spr(BD[B.k].sp, B.x, B.y, B.f < 0, 1.5);
+    if (B.fl > 0) { cx.fillStyle = "rgba(255,255,255,.55)"; cx.fillRect(B.x, B.y, B.w, B.h); }
+    if (B.act === "rest") { cx.fillStyle = "#ffd24b"; cx.font = "10px monospace"; cx.fillText("* * *", B.x - 2, B.y - 4); }
+  }
   NX += (P.x - P.f * 26 - NX) * .08; NY += (Math.min(P.y, 254) - NY) * .15; spr("neel", NX - 1, NY, P.f < 0);
   if (P.pw) { cx.globalAlpha = .3 + Math.sin(T * 10) * .15; cx.fillStyle = "#ffd24b"; cx.fillRect(P.x - 3, P.y - 3, 20, 32); cx.globalAlpha = 1; }
   if (P.inv <= 0 || ((P.inv * 10) | 0) % 2) spr("adbhut", P.x - 1, P.y, P.f < 0);
@@ -235,15 +296,7 @@ function draw() {
   cx.fillText("Tap=shot, tap near=DROP, swipe=SLICE, hold=SMASH. FIRE=Neel. Walk over a yellow ! for turbo.", 10, 40);
   if (P.pw) { cx.globalAlpha = 1; cx.fillStyle = "#ffd24b"; cx.fillText("TURBO READY", 90, 24); }
   cx.globalAlpha = 1; cx.font = "10px Georgia"; cx.fillStyle = NC > 0 ? "#aab6c0" : "#ff9a5a"; cx.fillText(NC > 0 ? "NEEL " + Math.ceil(NC) + "s" : "NEEL READY - FIRE", 250, 24);
+  if (B) { cx.fillStyle = "#1a1014"; cx.fillRect(170, 50, 300, 10); cx.fillStyle = "#e0453a"; cx.fillRect(171, 51, 298 * Math.max(0, B.hp) / B.max, 8); cx.fillStyle = "#e8eee2"; cx.font = "9px monospace"; cx.fillText(BD[B.k].n, 478, 59); }
   cx.globalAlpha = 1;
-  if (done) {
-    cx.fillStyle = "rgba(14,22,27,.85)"; cx.fillRect(0, 0, W, H);
-    cx.fillStyle = "#e8eee2"; cx.font = "20px Georgia"; cx.textAlign = "center";
-    cx.fillText("Veer Ravindra waits inside the court.", W / 2, H / 2 - 6);
-    cx.font = "12px Georgia"; 
-    
-    cx.fillText("Boss fight comes next. Tap to replay.", W / 2, H / 2 + 18);
-    cx.textAlign = "left";
-  }
 }
 

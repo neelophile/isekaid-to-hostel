@@ -14,7 +14,7 @@ SPR.neel = SPR.adbhut.map(function (r) { return r.replace(/b/g, "g").replace(/h/
 
 var SC = {};
 
-function spr(k, x, y, flip) {
+function spr(k, x, y, flip, sc) {
   var key = k + (flip ? "f" : ""), rows = SPR[k];
   if (!SC[key]) {
     var w = rows[0].length, c = document.createElement("canvas"), g;
@@ -27,10 +27,11 @@ function spr(k, x, y, flip) {
     });
     SC[key] = c;
   }
-  cx.drawImage(SC[key], Math.round(x), Math.round(y));
+  cx.drawImage(SC[key], Math.round(x), Math.round(y), SC[key].width * (sc || 1), SC[key].height * (sc || 1));
 }
 
 var FACE = {ADBHUT:"adbhut", NEEL:"neel", KRISHNA:"krishna", RAVINDRA:"ravindra"};
+
 function face(k, x, y, sc) {
   var rows = SPR[k], i, j;
   cx.fillStyle = "#0d1318"; cx.fillRect(x - 2, y - 2, 8 * sc + 4, 6 * sc + 4);
