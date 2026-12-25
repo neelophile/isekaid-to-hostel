@@ -155,6 +155,9 @@
   .btn { position: fixed; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: 66px; height: 66px;
     border-radius: 50%; border: 2px solid rgba(232,238,226,.65); background: rgba(232,238,226,.16);
     color: #e8eee2; font: 700 14px Georgia, serif; display: grid; place-items: center; touch-action: none; z-index: 5; }
+  #mute { position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); right: calc(8px + env(safe-area-inset-right, 0px));
+    width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(232,238,226,.5); background: rgba(232,238,226,.16);
+    color: #e8eee2; font: 16px Georgia, serif; display: none; place-items: center; z-index: 6; touch-action: none; }
   .btn.hl { animation: hl 1s ease-in-out infinite; }
   @keyframes hl { 50% { box-shadow: 0 0 0 10px rgba(255,210,75,.55); } }
   .btn.on { background: rgba(232,238,226,.42); }
@@ -192,6 +195,7 @@
 <canvas id="c"></canvas>
 <div id="pad"><div class="btn" id="l">&#9664;</div><div class="btn" id="r">&#9654;</div><div class="btn" id="j">JUMP</div><div class="btn" id="s">FIRE</div></div>
 
+<div id="mute">&#9834;</div>
 <div id="rotate">
   <div>
     <div class="phone"></div>
@@ -230,6 +234,15 @@
     stamp.textContent = "ENROLLED";
     stamp.classList.add("hit");
     thud();
+    // unlock the soundtrack with this tap (silent); main.js starts it when gameplay begins
+    try {
+      window.music = new Audio("audio/soundtrack.mp3"); music.loop = true; music.volume = 0;
+      try {
+        var src = audioCtx.createMediaElementSource(music); window.musicGain = audioCtx.createGain(); musicGain.gain.value = 0;
+        src.connect(musicGain); musicGain.connect(audioCtx.destination); music.volume = 1;
+      } catch (e2) {}
+      var pr = music.play(); if (pr) pr.then(function () { music.pause(); }).catch(function () {});
+    } catch (e) {}
     try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(function () {}); } catch (e) {}
     setTimeout(function () {
       var miss = [["spr","sprites.js"],["reset","play.js"],["say","talk.js"],["SCRIPT","script.js"],["startGame","main.js"]]

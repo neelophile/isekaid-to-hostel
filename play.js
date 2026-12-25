@@ -42,6 +42,7 @@ addEventListener("keydown", function (e) {
 addEventListener("keyup", function (e) { if (km[e.key]) K[km[e.key]] = 0; if ((e.key === "j" || e.key === "x" || e.key === "z") && chg) rel = 1; });
 addEventListener("pointerdown", function (e) { onTap(e); });
 var swp = -1;
+
 // tap or click anywhere on the playfield = swing toward that spot (hold to charge a smash)
 cv.addEventListener("pointerdown", function (e) {
   if (mode !== "play" || done) return;
@@ -87,18 +88,20 @@ function drop(m) {
 function strike(m, s, force) {
   var ax = s ? s.x : P.x + P.w / 2, flat = s ? !s.grav : !P.lob;
   if (m.k === "s" && m.st <= 0 && !force && flat && !(s && (s.fire || s.ign)) && (ax < m.x + 8 ? -1 : 1) === m.f) { m.cl = .3; m.sc = (m.sc || 0) + 1; sfx("clink"); if (m.sc < 2) return false; m.sc = 0; }
-  if (m.k === "f" || force || m.st > 0) { m.a = 0; drop(m); burst(m.x + 8, m.y + 12, "#ffd24b"); sfx("die"); SH = 6; } else { m.st = 5; burst(m.x + 8, m.y + 12, "#8fb0ff"); sfx("hit"); }
+  if (m.k === "f" || m.st > 0 || (s && s.tb)) { m.a = 0; drop(m); burst(m.x + 8, m.y + 12, "#ffd24b"); sfx("die"); SH = 6; } else { m.st = 5; burst(m.x + 8, m.y + 12, "#8fb0ff"); sfx("hit"); }
   return true;
 }
-
-var B = null, ARENA = "", BD = {krishna:{n:"KRISHNA", hp:8, sp:"krishna"}};
+var B = null, ARENA = "", BD = {krishna:{n:"KRISHNA", hp:8, sp:"krishna", sc:1.5, w:24, h:39}, ravindra:{n:"VEER RAVINDRA", hp:18, sp:"ravindra", sc:1.8, w:29, h:47}};
 
 // Boss arena: flat court, fixed camera. Krishna: volley, one summon, then a slow dash at half health.
 function startArena(k) {
   plats = [{x:0,y:280,w:640,h:40}]; LW = 640; cps = [{x:40}];
   reset(); M = []; Hs = []; D = []; TUTON = false;
   P.x = 60; P.y = 250; NX = 40; NY = 250;
-  B = {k:k, x:480, y:241, w:24, h:39, hp:BD[k].hp, max:BD[k].hp, f:-1, act:"idle", t:1.6, fl:0, ih:0, sum:0, vx:0};
+  var bd = BD[k];
+  B = {k:k, x:470, y:280 - bd.h, y0:280 - bd.h, w:bd.w, h:bd.h, hp:bd.hp, max:bd.hp, f:-1, act:"idle", t:1.6, fl:0, ih:0, sum:0, vx:0,
+       sayt:0, say:"", ult:0, chain:"", exh:0, sl:0, fu:0, bad:0, ej:0, rn:0};
+  Hs = k === "ravindra" ? [{x:150,y:262,w:10,h:10,a:1},{x:500,y:262,w:10,h:10,a:1}] : [];
   ARENA = k;
 }
 
@@ -107,37 +110,90 @@ function hitBoss(d) {
   B.hp -= d * (B.act === "rest" ? 2 : 1); B.fl = .2; B.ih = .25; burst(B.x + 12, B.y + 18, "#ffd24b"); sfx("hit"); SH = 5;
 }
 
+function say2(t) { B.say = t; B.sayt = 1.2; blip("RAVINDRA"); }
+
+// Veer's attack picker: volley, dash, Sawdhaan (stand still), slam; volunteers at 66% and 35%; ultimate at 30%
+function pickV() {
+  var hp = B.hp / B.max, r = Math.random();
+  if (!B.ult && hp <= .3) { B.ult = 1; B.act = "roar"; B.t = 1.4; B.ih = 99; say2("SHER BACCHA, VEER HAI BHAI!"); sfx("smash"); return; }
+  if (hp <= .66 && B.sum < 1) { B.sum = 1; B.act = "summon"; B.t = .8; say2("VOLUNTEERS CHAHIYE!"); return; }
+  if (hp <= .35 && B.sum < 2) { B.sum = 2; B.act = "summon"; B.t = .8; say2("VOLUNTEERS CHAHIYE!"); return; }
+  if (r < .3) { B.act = "volley"; B.t = .5; say2("HAIN JIIII???"); }
+  else if (r < .55) { B.act = "tele"; B.t = .55; say2("VEER HAI BHAI!"); }
+  else if (r < .78) { B.act = "saw"; B.t = 1.6; B.ej = EV.jump; B.bad = 0; say2("SAWDHAAN!"); }
+  else { B.act = "slam"; B.t = .7; say2("AISE NI CHALEGA BHAI!"); }
+}
+
 function bossUpd(dt, hb) {
   if (!B) return;
-  B.fl -= dt; B.ih -= dt; B.t -= dt;
+  var kr = B.k === "krishna", hp = B.hp / B.max, i, a, n, xs;
+  B.fl -= dt; B.ih -= dt; B.t -= dt; B.sayt -= dt;
   if (B.act !== "dash") B.f = P.x > B.x ? 1 : -1;
   if (B.act === "idle") {
     if (B.t <= 0) {
-      if (!B.sum && B.hp <= B.max * .7) { B.sum = 1; B.act = "summon"; B.t = .8; }
-      else if (B.hp <= B.max * .5 && Math.random() < .5) { B.act = "tele"; B.t = .8; }
+      if (!kr) pickV();
+      else if (!B.sum && hp <= .7) { B.sum = 1; B.act = "summon"; B.t = .8; }
+      else if (hp <= .5 && Math.random() < .5) { B.act = "tele"; B.t = .8; }
       else { B.act = "volley"; B.t = .6; }
     }
   } else if (B.act === "volley") {
     if (B.t <= 0) {
-      for (var i = -1; i <= 1; i++) {
-        var a = Math.atan2(P.y + 12 - (B.y + 14), P.x + 7 - (B.x + 12)) + i * .22;
-        S.push({x:B.x + 12, y:B.y + 14, w:7, h:7, vx:Math.cos(a) * 170, vy:Math.sin(a) * 170, e:1, life:5, grav:0});
+      n = kr ? 1 : hp > .66 ? 2 : 3;
+      for (i = -n; i <= n; i++) {
+        a = Math.atan2(P.y + 12 - (B.y + 14), P.x + 7 - (B.x + B.w / 2)) + i * (kr ? .22 : .17);
+        S.push({x:B.x + B.w / 2, y:B.y + 14, w:7, h:7, vx:Math.cos(a) * (kr ? 170 : 215), vy:Math.sin(a) * (kr ? 170 : 215), e:1, life:5, grav:0});
       }
-      sfx("swing"); B.act = "idle"; B.t = 1.7;
+      sfx("swing"); B.act = "idle"; B.t = kr ? 1.7 : hp > .66 ? 1.3 : .9;
     }
   } else if (B.act === "summon") {
-    if (B.t <= 0) { M.push(mob(40, 254)); M.push(mob(580, 254)); burst(48, 260, "#b3262e"); burst(588, 260, "#b3262e"); B.act = "idle"; B.t = 2; }
+    if (B.t <= 0) {
+      xs = kr ? [40, 580] : B.sum > 1 ? [40, 310, 580] : [40, 580];
+      xs.forEach(function (x) { var m = mob(x, 254); if (!kr) m.z = 1; M.push(m); burst(x + 8, 260, "#b3262e"); });
+      B.act = "idle"; B.t = 2;
+    }
   } else if (B.act === "tele") {
-    if (B.t <= 0) { B.act = "dash"; B.vx = P.x < B.x ? -320 : 320; B.t = 2; }
+    if (B.t <= 0) { B.act = "dash"; B.vx = (P.x < B.x ? -1 : 1) * (B.chain ? 520 : kr ? 320 : 380); B.t = 2; }
   } else if (B.act === "dash") {
     B.x += B.vx * dt;
-    if (B.x < 4 || B.x > 612) { B.x = Math.max(4, Math.min(612, B.x)); B.act = "rest"; B.t = 1.8; SH = 6; sfx("smash"); }
+    if (B.x < 4 || B.x > LW - B.w - 4) {
+      B.x = Math.max(4, Math.min(LW - B.w - 4, B.x)); SH = 6; sfx("smash");
+      if (B.chain) { B.chain = ""; B.act = "rain"; B.t = 2.4; B.rn = 0; }
+      else { B.act = "rest"; B.t = kr ? 1.8 : hp > .5 ? 1.5 : 1.1; }
+    }
+  } else if (B.act === "roar") {
+    SH = Math.max(SH, 3);
+    if (B.t <= 0) { B.ih = 0; B.act = "saw"; B.t = 1.6; B.ej = EV.jump; B.bad = 0; B.chain = "rain"; B.fu = 1; }
+  } else if (B.act === "saw") {
+    if (B.t < .9 && !B.bad && (K.l || K.r || chg || P.sw > 0 || EV.jump !== B.ej)) { B.bad = 1; hurt(); }
+    if (B.t <= 0) {
+      if (B.fu) { B.fu = 0; B.act = "tele"; B.t = .6; }
+      else if (!B.bad) { B.act = "rest"; B.t = 1.5; }
+      else { B.act = "idle"; B.t = .8; }
+    }
+  } else if (B.act === "slam") {
+    B.y = B.t > .3 ? B.y0 - 34 * Math.min(1, (.7 - B.t) / .3) : B.y0;
+    if (B.t <= .3 && !B.sl) {
+      B.sl = 1; SH = 8; sfx("smash");
+      [-1, 1].forEach(function (d) { S.push({x:B.x + B.w / 2, y:268, w:12, h:12, vx:d * 230, vy:0, e:1, life:3, grav:0}); });
+    }
+    if (B.t <= 0) { B.sl = 0; B.y = B.y0; B.act = "idle"; B.t = hp > .66 ? 1.3 : .9; }
+  } else if (B.act === "rain") {
+    B.rn -= dt;
+    if (B.rn <= 0) { B.rn = .2; S.push({x:Math.random() * (LW - 10), y:-10, w:7, h:7, vx:0, vy:210, e:1, life:4, grav:0}); }
+    if (B.t <= 0) { B.act = "rest"; B.t = 3.2; B.exh = 1; }
   } else if (B.act === "rest") {
-    if (B.t <= 0) { B.act = "idle"; B.t = 1.2; }
+    if (B.t <= 0) { B.act = "idle"; B.t = 1.2; B.exh = 0; }
   }
   if (B.act !== "rest" && P.inv <= 0 && hit(P, B)) hurt();
   if (hb && hit(hb, B) && B.hs !== P.sid) { B.hs = P.sid; hitBoss(P.sm ? 3 : 1); }
-  if (B.hp <= 0) { burst(B.x + 12, B.y + 18, "#ffd24b"); burst(B.x + 12, B.y + 10, "#fff"); sfx("die"); var k = B.k; B = null; S = []; M = []; onBossDown(k); }
+  if (B.hp <= 0) { burst(B.x + B.w / 2, B.y + 18, "#ffd24b"); burst(B.x + B.w / 2, B.y + 10, "#fff"); sfx("die"); var k = B.k; B = null; S = []; M = []; onBossDown(k); }
+}
+
+// SMASH bolt: stuns every Chaatu along its line (shields too). TURBO bolt: one-shots every non-boss mob along its line.
+function bolt(tb) {
+  var a = P.at > 0 ? Math.atan2(P.ay - (P.y + 10), P.ax - (P.x + 7)) : (P.f > 0 ? 0 : Math.PI);
+  S.push({x:P.x + 7, y:P.y + 8, w:14, h:8, vx:Math.cos(a) * 620, vy:Math.sin(a) * 620, e:0, life:.55, grav:0, p:1, ign:1, sm:tb ? 0 : 1, tb:tb});
+  sfx(tb ? "fire" : "smash");
 }
 
 function dropBoom(s) {
@@ -159,7 +215,7 @@ function sfx(k) {
 
 function burst(x, y, c) { for (var i = 0; i < 9; i++) PT.push({x:x, y:y, vx:(Math.random() - .5) * 220, vy:-Math.random() * 180, l:.5, c:c}); }
 
-// fire shot, ignores shield, 6s cooldown
+// Neel's fire shot: homes on the nearest Chaatu, ignores shields, 6s cooldown
 function assist() {
   if (mode !== "play" || done || NC > 0) return;
   var t = null, bd = 1e9;
@@ -206,7 +262,9 @@ function upd(dt) {
     // the four badminton shots: SMASH (hold), SLICE (swipe), DROP (tap close), SHOT (tap far)
     P.kind = sm ? "smash" : (P.at > 0 && Math.hypot(dx0, dy0) > 36) ? "slice" : (P.at > 0 && P.g && Math.abs(P.ax - P.x) < 90) ? "drop" : "shot";
     P.sdx = dx0; P.sdy = dy0; P.sm = sm; P.sw = sm ? .22 : .18; P.cd = sm ? .7 : .35; P.lob = !P.g; P.sid++; if (P.at > 0) P.f = P.ax > P.x ? 1 : -1; sfx(sm ? "smash" : "swing"); EV.swing++; if (sm) EV.smash++; if (P.kind === "drop") EV.drop++; if (P.kind === "slice") EV.slice++;
-      if (P.kind !== "shot") { P.msg = .5; P.mt = P.kind.toUpperCase() + "!"; } } P.ch = 0; }
+      if (P.kind !== "shot") { P.msg = .5; P.mt = P.kind.toUpperCase() + "!"; }
+      if (sm) bolt(0);
+      else if (P.pw && !S.some(function (s) { return s.e && Math.abs(s.x - P.x) < 70 && Math.abs(s.y - P.y) < 50; })) { bolt(1); P.pw = 0; P.msg = .6; P.mt = "TURBO!"; } } P.ch = 0; }
   P.vy += G * dt; move(P, dt); if (TUTON && P.x > 480) P.x = 480; if (P.x > LW - P.w) P.x = LW - P.w;
   P.sw -= dt; P.cd -= dt; P.inv -= dt; P.msg -= dt; T += dt; P.at -= dt; NC -= dt; NF -= dt; NQT -= dt; SH = Math.max(0, SH - 60 * dt);
   if (!TUTON && SCRIPT.quips && T - NQL > 14) { NQL = T; NQS = SCRIPT.quips[NQI++ % SCRIPT.quips.length]; NQT = 3.2; }
@@ -233,11 +291,11 @@ function upd(dt) {
     s.x += s.vx * dt; s.y += s.vy * dt;
     if (s.sl && !s.e) { var ca = Math.atan2(s.vy, s.vx), df = Math.atan2(s.ty - s.y, s.tx - s.x) - ca, spd = Math.hypot(s.vx, s.vy); df = Math.atan2(Math.sin(df), Math.cos(df)); ca += Math.max(-4 * dt, Math.min(4 * dt, df)); s.vx = Math.cos(ca) * spd; s.vy = Math.sin(ca) * spd; }
     if (s.e) {
-      if (hb && hit(hb, s)) { var pf = P.sm || P.sw > .11 || P.pw; s.e = 0; ret(s, pf); if (pf) { P.msg = .6; P.mt = P.sm ? "SMASH!" : P.pw ? "TURBO!" : "PARRY!"; P.pw = 0; sfx("parry"); SH = 4; } }
+      if (hb && hit(hb, s)) { var pf = P.sm || P.sw > .11 || P.pw, tb = P.pw; s.e = 0; ret(s, pf); if (tb) { s.tb = 1; s.ign = 1; } if (P.sm) { s.sm = 1; s.ign = 1; } if (pf) { P.msg = .6; P.mt = P.sm ? "SMASH!" : P.pw ? "TURBO!" : "PARRY!"; P.pw = 0; sfx("parry"); SH = 4; } }
       else if (P.inv <= 0 && hit(P, s)) { s.life = 0; hurt(); }
     } else {
       M.forEach(function (m) { if (m.a && hit(m, s) && m.hs !== s) { m.hs = s; var ok = strike(m, s); if (!s.p || !ok) s.life = 0; } });
-      if (B && hit(B, s) && B.hs !== s) { B.hs = s; hitBoss(s.fire || s.p ? 2 : 1); if (!s.p) s.life = 0; }
+      if (B && hit(B, s) && B.hs !== s) { B.hs = s; hitBoss(s.sm ? 3 : s.fire || s.p ? 2 : 1); if (!s.p) s.life = 0; }
     }
     plats.forEach(function (p) { if (!p.o && hit(p, s)) { if (s.drop && s.life > 0) dropBoom(s); s.life = 0; } });
   });
@@ -266,6 +324,7 @@ function draw() {
     if (!m.a) return;
     spr(m.k === "f" ? "machhar" : "chaatu", m.x, m.y, m.f < 0);
     if (m.k === "s") { cx.fillStyle = "rgba(60,0,10,.45)"; cx.fillRect(m.x, m.y, m.w, m.h); }
+    if (m.z) { cx.fillStyle = "rgba(70,170,90,.5)"; cx.fillRect(m.x, m.y, m.w, m.h); }
     if (m.st > 0) { cx.fillStyle = "rgba(130,140,150,.6)"; cx.fillRect(m.x, m.y, m.w, m.h); }
     if (m.k === "s" && m.st <= 0) { cx.fillStyle = m.cl > 0 ? "#fff" : "#c9d3da"; cx.fillRect(m.f > 0 ? m.x + m.w : m.x - 4, m.y, 4, m.h); }
     cx.fillStyle = "#fff"; cx.font = "8px Georgia"; cx.fillText(m.st > 0 ? "dizzy..." : m.k === "f" ? "MACHHAR" : "CHAATU", m.x - 5, m.y - 3);
@@ -273,12 +332,15 @@ function draw() {
   cx.fillStyle = "#ff5a7a"; cx.font = "14px Georgia";
   Hs.forEach(function (h) { if (h.a) cx.fillText("\u2665", h.x - 2, h.y + 12); });
   D.forEach(function (d) { cx.fillStyle = d.k === "h" ? "#ff5a7a" : "#ffd24b"; cx.fillRect(d.x, d.y, 10, 10); cx.fillStyle = "#16222b"; cx.font = "8px Georgia"; cx.fillText(d.k === "h" ? "+" : "!", d.x + 3, d.y + 8); });
-  S.forEach(function (s) { cx.fillStyle = s.fire ? "#ff7a3a" : s.sl ? "#7fd8ff" : s.drop ? "#d6f1ff" : s.e ? "#ffd24b" : "#7df0a0"; cx.fillRect(s.x, s.y, s.w, s.h); });
+  S.forEach(function (s) { cx.fillStyle = s.tb ? "#ff9a3a" : s.sm ? "#fff2a0" : s.fire ? "#ff7a3a" : s.sl ? "#7fd8ff" : s.drop ? "#d6f1ff" : s.e ? "#ffd24b" : "#7df0a0"; cx.fillRect(s.x, s.y, s.w, s.h); });
   if (B) {
     if (B.act === "tele") { cx.fillStyle = "rgba(255,90,90,.35)"; cx.fillRect(0, 262, LW, 18); cx.fillStyle = "#ff5a5a"; cx.font = "bold 16px monospace"; cx.fillText("!", B.x + 9, B.y - 4); }
-    spr(BD[B.k].sp, B.x, B.y, B.f < 0, 1.5);
+    spr(BD[B.k].sp, B.x, B.y, B.f < 0, BD[B.k].sc);
     if (B.fl > 0) { cx.fillStyle = "rgba(255,255,255,.55)"; cx.fillRect(B.x, B.y, B.w, B.h); }
-    if (B.act === "rest") { cx.fillStyle = "#ffd24b"; cx.font = "10px monospace"; cx.fillText("* * *", B.x - 2, B.y - 4); }
+    if (B.act === "rest") { cx.fillStyle = "#ffd24b"; cx.font = "10px monospace"; cx.fillText(B.exh ? "EXHAUSTED" : "* * *", B.x - 2, B.y - 4); }
+    if (B.sayt > 0 && B.say) { cx.font = "bold 10px monospace"; var sw = cx.measureText(B.say).width; cx.fillStyle = "rgba(10,14,18,.88)"; cx.fillRect(B.x + B.w / 2 - sw / 2 - 4, B.y - 28, sw + 8, 14); cx.fillStyle = "#ff8a8a"; cx.fillText(B.say, B.x + B.w / 2 - sw / 2, B.y - 18); }
+    if (B.act === "saw") { cx.textAlign = "center"; cx.font = "bold 18px monospace"; cx.fillStyle = B.t > .9 ? "#ffd24b" : "#ff5a5a"; cx.fillText(B.t > .9 ? "SAWDHAAN!" : "STAND STILL!", LW / 2, 90); cx.textAlign = "left"; }
+    if (B.act === "roar") { cx.fillStyle = "rgba(180,20,30,.25)"; cx.fillRect(0, 0, LW, H); }
   }
   NX += (P.x - P.f * 26 - NX) * .08; NY += (Math.min(P.y, 254) - NY) * .15; spr("neel", NX - 1, NY, P.f < 0);
   if (P.pw) { cx.globalAlpha = .3 + Math.sin(T * 10) * .15; cx.fillStyle = "#ffd24b"; cx.fillRect(P.x - 3, P.y - 3, 20, 32); cx.globalAlpha = 1; }

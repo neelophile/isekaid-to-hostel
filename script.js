@@ -1,3 +1,4 @@
+// ALL dialogue lives here.
 // s = speaker ("" = narration), t = text, bg = "room" | "corridor"
 // a = actors on screen: [sprite, x, y, flip]   rk = glowing racket: 0 none, 1 electric, 2 fire
 var SCRIPT = {
@@ -18,7 +19,7 @@ var SCRIPT = {
     {s:"", t:"They walk out the door.", bg:"corridor", a:[["adbhut",160,254],["neel",110,254]], rk:0},
     {s:"ADBHUT", t:"The corridor is empty. What's that shining light?", rk:1},
     {s:"ADBHUT", t:"Woah, that's the racket Mahi gifted me. Why is it brimming with electricity?"},
-    {s:"NEEL", t:"Lage 440 volt choone se tere."},
+    {s:"NEEL", t:"(Paste your 440-volt line here.)"},
     {s:"", t:"Adbhut picks up the racket. He feels powered up.", rk:0, eq:1, anim:"flash"},
     {s:"ADBHUT", t:"Now we're talking."},
     {s:"NEEL", t:"Look, there's another one. It's brimming with fire.", rk:2}
@@ -62,12 +63,23 @@ var SCRIPT = {
     {s:"RAVINDRA", t:"Na ji na, yeh bohut hi buri baat hai."},
     {s:"", t:"Ravindra bestows Krishna with physical abilities and stops Adbhut."}
   ],
+  veerIntro: [
+    {s:"RAVINDRA", t:"Aap toh bohut hi acche bacche hain."},
+    {s:"NEEL", t:"Where is his mute button?"},
+    {s:"ADBHUT", t:"Guess I'll have to manually mute the phone."},
+    {s:"RAVINDRA", t:"Aap yahi rukiye, humein volunteer ki bohut zaroorat hai."},
+    {s:"NEEL", t:"I'm assuming Volunteers are the zombie Chaatus."},
+    {s:"", t:"The ground shakes.", shake:1},
+    {s:"ADBHUT", t:"What have you built, Neel?"},
+    {s:"NEEL", t:"Thrilling, right?"},
+    {s:"ADBHUT", t:"Just pray you don't meet me outside."}
+  ],
   // Choice after Krishna is beaten: SPARE sets tag spared_krishna, ELIMINATE does not.
   krishnaSpare: [
     {s:"KRISHNA", t:"But... but what will I do if you slay everyone?", bg:"corridor", a:[["adbhut",160,254],["neel",110,254],["chaatu",300,254,1]], rk:0},
     {s:"ADBHUT", t:"When will your pea-sized brain get it? Stop thinking from your tongue and realise that we are trapped souls and need to be exorcised."}
   ],
-  // DRAFT: step-by-step tutorial. t = explanation (game pauses), d = reminder while you try, ok = reaction, b = buttons to highlight.
+  // Neel's step-by-step tutorial. t = explanation (game pauses), d = reminder while you try, ok = reaction, b = buttons to highlight.
   tutorial: [
     {k:"move", b:["l","r"], t:"First, walking. The two arrows on the left move you. Try not to trip.", d:"Walk right with the arrows.", ok:"Wow. He walks."},
     {k:"jump", b:["j"], t:"JUMP gets you over pits and onto platforms. Hold an arrow while you jump to go further.", d:"Press JUMP.", ok:"Gravity: defeated."},
@@ -75,12 +87,12 @@ var SCRIPT = {
     {k:"kill", b:[], t:"Chaatu ahead. It shoots shuttles. Tap as one reaches you to send it back where you tapped. One hit stuns it, another finishes it.", d:"Stun the Chaatu.", ok:"One less sycophant."},
     {k:"drop", b:[], t:"Trick one: the DROP. Tap right next to yourself. The shuttle lobs softly, lands there and stuns anything nearby. Shields can't block it.", d:"Tap right next to you.", ok:"Soft hands."},
     {k:"slice", b:[], t:"Trick two: the SLICE. Swipe across the screen instead of tapping. The shuttle curves around and slips past shields.", d:"Swipe across the screen.", ok:"Clean cut."},
-    {k:"smash", b:[], t:"Trick three: the SMASH. Hold your tap until the bar turns yellow, then let go. It kills anything in one hit.", d:"Hold, then release.", ok:"Gym membership paid off."},
+    {k:"smash", b:[], t:"Trick three: the SMASH. Hold your tap until the bar turns yellow, then let go. A bolt pierces everything in its path, shields too, and stuns it all.", d:"Hold, then release.", ok:"Gym membership paid off."},
     {k:"fire", b:["s"], t:"Last one: FIRE calls me. I throw a fireball at the nearest Chaatu. It melts shields. 6 second cooldown.", d:"Press FIRE.", ok:"You're welcome. Now go."}
   ],
-  // DRAFT: idle remarks while you play, one every ~14s. Rewrite freely.
+  // Neel's idle remarks while you play, one every ~14s. Rewrite freely.
   quips: ["I still say we should've escaped.", "This corridor looked shorter in class 9.", "Mind the pits. They're real.", "Chaatus: now with 20% more sycophancy.", "I'm not out of shape. The game is just hard.", "Somewhere a warden is feeling proud."],
-  // eliminate lines
+  // eliminate lines: rewrite in your voice.
   krishnaEliminate: [
     {s:"ADBHUT", t:"Sorry, buddy. Nothing personal. Okay, a little personal."},
     {s:"NEEL", t:"Don't look back. It's bad for the soundtrack."}

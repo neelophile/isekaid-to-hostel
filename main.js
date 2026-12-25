@@ -1,8 +1,9 @@
-// Story flow + main loop
+// Story flow + main loop.
 var mode = "talk", last = 0, tut = {i:0, d:0, p:0}, card = 0, OT = 0, TAG = {};
 var CARD = {h:"STAGE 1", t:"The Corridor", s:"Class 9. Warden: Veer."};
 
 function showPad(on) { document.getElementById("pad").style.display = on ? "block" : "none"; }
+
 function setHl(ids) {
   ["l", "r", "j", "s"].forEach(function (i) { document.getElementById(i).classList[ids.indexOf(i) >= 0 ? "add" : "remove"]("hl"); });
 }
@@ -10,7 +11,7 @@ function setHl(ids) {
 function talkOver(steps, cb) { say(steps, cb); mode = "tutsay"; showPad(false); } // dialogue over the frozen game view
 
 function startGame() {
-  reset(); cv.style.display = "block"; fit();
+  reset(); cv.style.display = "block"; fit(); initMute();
   say(SCRIPT.room, function () {
     say(SCRIPT.corridor, function () { say(SCRIPT.mob, beginLevel); });
   });
@@ -44,7 +45,14 @@ function onLevelDone() {
   });
 }
 
-function onBossDown(k) { mode = "choice"; showPad(false); }
+function onBossDown(k) { showPad(false); mode = k === "krishna" ? "choice" : "end"; }
+
+function startVeer() {
+  startArena("ravindra");
+  CARD = {h:"BOSS", t:"Veer Ravindra", s:"Warden. Coach. Sher baccha.",
+          then:function () { talkOver(SCRIPT.veerIntro, function () { mode = "play"; showPad(true); }); }};
+  mode = "card"; card = 0; showPad(false);
+}
 
 function choiceTap(e) {
   var r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * H / r.height;
@@ -54,7 +62,7 @@ function choiceTap(e) {
 
 function pick(spare) {
   TAG.spared_krishna = spare;
-  talkOver(spare ? SCRIPT.krishnaSpare : SCRIPT.krishnaEliminate, function () { mode = "end"; });
+  talkOver(spare ? SCRIPT.krishnaSpare : SCRIPT.krishnaEliminate, startVeer);
 }
 
 function cardDraw(dt) {
@@ -65,7 +73,9 @@ function cardDraw(dt) {
   cx.fillStyle = "#e8eee2"; cx.font = '18px "Press Start 2P", monospace'; cx.fillText(CARD.t, W / 2, H / 2 + 14);
   cx.fillStyle = "#aab6c0"; cx.font = '9px "Press Start 2P", monospace'; cx.fillText(CARD.s, W / 2, H / 2 + 42);
   cx.textAlign = "left"; cx.globalAlpha = 1;
-  if (card > 2.8) { mode = "play"; showPad(true); }
+  if (card > 2.8) {
+    if (CARD.then) { var f = CARD.then; CARD.then = null; f(); } else { mode = "play"; showPad(true); }
+  }
 }
 
 // Tutorial: Neel explains (game paused, tap to continue), you try it, he reacts, next step.
@@ -121,20 +131,47 @@ function choiceDraw() {
 
 function endDraw() {
   cx.fillStyle = "#0e161b"; cx.fillRect(0, 0, W, H);
-  cx.textAlign = "center"; cx.fillStyle = "#e8eee2"; cx.font = '14px "Press Start 2P", monospace'; cx.fillText("END OF THIS BUILD", W / 2, H / 2 - 10);
-  cx.fillStyle = "#aab6c0"; cx.font = '9px "Press Start 2P", monospace'; cx.fillText("Next: Veer Ravindra's court.", W / 2, H / 2 + 20);
+  cx.textAlign = "center"; cx.fillStyle = "#e8eee2"; cx.font = '14px "Press Start 2P", monospace'; cx.fillText("STAGE 1 COMPLETE", W / 2, H / 2 - 10);
+  cx.fillStyle = "#aab6c0"; cx.font = '9px "Press Start 2P", monospace'; cx.fillText("Next: the time skip.", W / 2, H / 2 + 20);
   cx.textAlign = "left";
 }
 
 function loop(t) {
-  var dt = Math.min(.033, (t - last) / 1000 || 0); last = t;
+  var dt = Math.min(.033, (t - last) / 1000 || 0); last = t; musicTick(dt);
   if (mode === "play") { if (TUTON) tutUpd(dt); if (mode === "play") { upd(dt); draw(); if (TUTON) tutDraw(); } }
   else if (mode === "card") cardDraw(dt);
-  else if (mode === "tutsay") { draw(); cx.fillStyle = "rgba(0,0,0,.4)"; cx.fillRect(0, 0, W, H); talkUpd(dt); boxDraw(); }
+  else if (mode === "tutsay") { SH = Math.max(0, SH - 30 * dt); draw(); cx.fillStyle = "rgba(0,0,0,.4)"; cx.fillRect(0, 0, W, H); talkUpd(dt); boxDraw(); }
   else if (mode === "over") { OT += dt; draw(); overDraw(); }
   else if (mode === "choice") choiceDraw();
   else if (mode === "end") endDraw();
   else { talkUpd(dt); talkDraw(); }
   requestAnimationFrame(loop);
+}
+
+// Top-right button mutes music
+function initMute() {
+  var b = document.getElementById("mute");
+  b.style.display = "grid";
+  b.addEventListener("pointerdown", function (e) {
+    e.stopPropagation(); e.preventDefault();
+    mutedM = !mutedM; b.textContent = mutedM ? "x" : "\u266A";
+  });
+  if (document.addEventListener) document.addEventListener("visibilitychange", function () {
+    if (!window.music) return;
+    if (document.hidden) music.pause();
+  });
+}
+
+// Music plays only during gameplay (and the tutorial's explain pauses), never in cutscenes. Fades in and out.
+var mv = 0, mutedM = false;
+function musicTick(dt) {
+  var m = window.music;
+  if (!m) return;
+  var want = mode === "play" || (mode === "tutsay" && tut.p === 9), g;
+  mv = want ? Math.min(.5, mv + dt * .6) : Math.max(0, mv - dt * 1.6);
+  g = mutedM ? 0 : mv;
+  if (window.musicGain) musicGain.gain.value = g; else m.volume = g;
+  if (want && m.paused) m.play().catch(function () {});
+  else if (!want && mv === 0 && !m.paused) m.pause();
 }
 

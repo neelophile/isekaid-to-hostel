@@ -1,4 +1,4 @@
-// Dialogue + cutscene engine
+// Dialogue + cutscene engine. Tap anywhere to advance. Each speaker has their own 8-bit voice pitch.
 var talk = {steps:[], i:0, c:0, lb:0, cb:null, a:[], rk:0, eq:0, at:0, s1:0, s2:0, bg:"room"};
 var VOICE = {ADBHUT:300, NEEL:210, RAVINDRA:100, KRISHNA:360, PATTNAYAK:430};
 var COL = {ADBHUT:"#8fb0ff", NEEL:"#8fe0a8", RAVINDRA:"#ff8a8a", KRISHNA:"#ffd27a", PATTNAYAK:"#d9a6ff"};
@@ -14,6 +14,7 @@ function cur() {
   if (st.bg) talk.bg = st.bg;
   if ("rk" in st) talk.rk = st.rk;
   if ("eq" in st) talk.eq = st.eq;
+  if (st.shake && !st.shk) { st.shk = 1; SH = 10; }
   return st;
 }
 
@@ -112,8 +113,7 @@ function heldRacket(a, col, spark) {
   cx.fillStyle = col; cx.fillRect(x, y + 8, 2, 12); cx.fillRect(x - 3, y, 8, 9);
   if (spark) { cx.fillStyle = "#fff"; for (i = 0; i < 3; i++) cx.fillRect(x - 6 + Math.random() * 16, y - 4 + Math.random() * 22, 2, 2); }
 }
-
-// Adbhut swats shot back with the lightning racket and zaps him.
+// A Chaatu fires, Adbhut swats it back with the lightning racket and zaps him.
 function deflectDraw(a) {
   var x = -9, i;
   spr("chaatu", 540, 254, 1);
