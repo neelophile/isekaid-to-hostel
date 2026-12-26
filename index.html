@@ -152,9 +152,12 @@
   body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   canvas { image-rendering: pixelated; background: #16222b; display: none; }
   #pad { display: none; }
-  .btn { position: fixed; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: 66px; height: 66px;
-    border-radius: 50%; border: 2px solid rgba(232,238,226,.65); background: rgba(232,238,226,.16);
+  .btn { position: fixed; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px;
+    border-radius: 50%; border: 2px solid rgba(232,238,226,.55); background: rgba(232,238,226,.12);
     color: #e8eee2; font: 700 14px Georgia, serif; display: grid; place-items: center; touch-action: none; z-index: 5; }
+  #skip { position: fixed; top: calc(48px + env(safe-area-inset-top, 0px)); right: calc(8px + env(safe-area-inset-right, 0px));
+    padding: 0 12px; height: 26px; border-radius: 13px; border: 1px solid rgba(232,238,226,.5); background: rgba(232,238,226,.12);
+    color: #e8eee2; font: 11px Georgia, serif; display: none; place-items: center; z-index: 6; touch-action: none; }
   #mute { position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); right: calc(8px + env(safe-area-inset-right, 0px));
     width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(232,238,226,.5); background: rgba(232,238,226,.16);
     color: #e8eee2; font: 16px Georgia, serif; display: none; place-items: center; z-index: 6; touch-action: none; }
@@ -162,8 +165,8 @@
   @keyframes hl { 50% { box-shadow: 0 0 0 10px rgba(255,210,75,.55); } }
   .btn.on { background: rgba(232,238,226,.42); }
   #l { left: calc(16px + env(safe-area-inset-left, 0px)); }
-  #r { left: calc(94px + env(safe-area-inset-left, 0px)); }
-  #j { right: calc(94px + env(safe-area-inset-right, 0px)); }
+  #r { left: calc(86px + env(safe-area-inset-left, 0px)); }
+  #j { right: calc(86px + env(safe-area-inset-right, 0px)); }
   #s { right: calc(16px + env(safe-area-inset-right, 0px)); }
 </style>
 </head>
@@ -196,6 +199,7 @@
 <div id="pad"><div class="btn" id="l">&#9664;</div><div class="btn" id="r">&#9654;</div><div class="btn" id="j">JUMP</div><div class="btn" id="s">FIRE</div></div>
 
 <div id="mute">&#9834;</div>
+<div id="skip">SKIP TUTORIAL</div>
 <div id="rotate">
   <div>
     <div class="phone"></div>
@@ -241,7 +245,8 @@
         var src = audioCtx.createMediaElementSource(music); window.musicGain = audioCtx.createGain(); musicGain.gain.value = 0;
         src.connect(musicGain); musicGain.connect(audioCtx.destination); music.volume = 1;
       } catch (e2) {}
-      var pr = music.play(); if (pr) pr.then(function () { music.pause(); }).catch(function () {});
+      var pr = music.play(); if (pr) pr.then(function () { if (!window.musicStarted) { music.pause(); music.currentTime = 0; } }).catch(function () {});
+      music.addEventListener("error", function () { window.musicErr = 1; });
     } catch (e) {}
     try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(function () {}); } catch (e) {}
     setTimeout(function () {

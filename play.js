@@ -1,4 +1,3 @@
-
 var cv = document.getElementById("c"), cx = cv.getContext("2d");
 var W = 640, H = 320, G = 900, LW = 2600;
 cv.width = W; cv.height = H;
@@ -99,9 +98,9 @@ function startArena(k) {
   reset(); M = []; Hs = []; D = []; TUTON = false;
   P.x = 60; P.y = 250; NX = 40; NY = 250;
   var bd = BD[k];
-  B = {k:k, x:470, y:280 - bd.h, y0:280 - bd.h, w:bd.w, h:bd.h, hp:bd.hp, max:bd.hp, f:-1, act:"idle", t:1.6, fl:0, ih:0, sum:0, vx:0,
+  B = {k:k, x:430, y:280 - bd.h, y0:280 - bd.h, w:bd.w, h:bd.h, hp:bd.hp, max:bd.hp, f:-1, act:"idle", t:1.6, fl:0, ih:0, sum:0, vx:0,
        sayt:0, say:"", ult:0, chain:"", exh:0, sl:0, fu:0, bad:0, ej:0, rn:0};
-  Hs = k === "ravindra" ? [{x:150,y:262,w:10,h:10,a:1},{x:500,y:262,w:10,h:10,a:1}] : [];
+  Hs = k === "ravindra" ? [{x:190,y:262,w:10,h:10,a:1},{x:450,y:262,w:10,h:10,a:1}] : [];
   ARENA = k;
 }
 
@@ -147,16 +146,16 @@ function bossUpd(dt, hb) {
     }
   } else if (B.act === "summon") {
     if (B.t <= 0) {
-      xs = kr ? [40, 580] : B.sum > 1 ? [40, 310, 580] : [40, 580];
+      xs = kr ? [150, 480] : B.sum > 1 ? [150, 310, 480] : [150, 480];
       xs.forEach(function (x) { var m = mob(x, 254); if (!kr) m.z = 1; M.push(m); burst(x + 8, 260, "#b3262e"); });
       B.act = "idle"; B.t = 2;
     }
   } else if (B.act === "tele") {
-    if (B.t <= 0) { B.act = "dash"; B.vx = (P.x < B.x ? -1 : 1) * (B.chain ? 520 : kr ? 320 : 380); B.t = 2; }
+    if (B.t <= 0) { B.act = "dash"; B.vx = (B.x > 300 ? -1 : 1) * (B.chain ? 520 : kr ? 320 : 380); B.t = 2; }
   } else if (B.act === "dash") {
     B.x += B.vx * dt;
-    if (B.x < 4 || B.x > LW - B.w - 4) {
-      B.x = Math.max(4, Math.min(LW - B.w - 4, B.x)); SH = 6; sfx("smash");
+    if (B.x < 150 || B.x > 490 - B.w) {
+      B.x = Math.max(150, Math.min(490 - B.w, B.x)); SH = 6; sfx("smash");
       if (B.chain) { B.chain = ""; B.act = "rain"; B.t = 2.4; B.rn = 0; }
       else { B.act = "rest"; B.t = kr ? 1.8 : hp > .5 ? 1.5 : 1.1; }
     }
@@ -234,7 +233,7 @@ function fire(m) {
   S.push({x:sx, y:sy, w:7, h:7, vx:(tx - sx) / d * 150, vy:(ty - sy) / d * 150, e:1, life:5, grav:0});
 }
 
-// return a shuttle toward the nearest mob (assisted aim); airborne swing = lob
+// return a shuttle (airborne swing = lob)
 function ret(s, fast) {
   var t = null, bd = 1e9;
   M.forEach(function (m) {

@@ -8,10 +8,10 @@ function setHl(ids) {
   ["l", "r", "j", "s"].forEach(function (i) { document.getElementById(i).classList[ids.indexOf(i) >= 0 ? "add" : "remove"]("hl"); });
 }
 
-function talkOver(steps, cb) { say(steps, cb); mode = "tutsay"; showPad(false); } // dialogue over the frozen game view
+function talkOver(steps, cb) { say(steps, cb); mode = "tutsay"; showPad(false); }
 
 function startGame() {
-  reset(); cv.style.display = "block"; fit(); initMute();
+  reset(); cv.style.display = "block"; fit(); initMute(); initSkip();
   say(SCRIPT.room, function () {
     say(SCRIPT.corridor, function () { say(SCRIPT.mob, beginLevel); });
   });
@@ -38,19 +38,22 @@ function onTap(e) {
 
 // End of Level 1 -> Krishna scene -> mini-boss arena
 function onLevelDone() {
-  talkOver(SCRIPT.l1end, function () {
+  say(SCRIPT.l1end, function () {
     startArena("krishna");
     CARD = {h:"MINI-BOSS", t:"Krishna", s:"Sir's favourite volunteer"};
     mode = "card"; card = 0; showPad(false);
   });
 }
 
-function onBossDown(k) { showPad(false); mode = k === "krishna" ? "choice" : "end"; }
+function onBossDown(k) {
+  showPad(false);
+  if (k === "krishna") mode = "choice"; else say(SCRIPT.veerDown, function () { mode = "end"; });
+}
 
 function startVeer() {
   startArena("ravindra");
   CARD = {h:"BOSS", t:"Veer Ravindra", s:"Warden. Coach. Sher baccha.",
-          then:function () { talkOver(SCRIPT.veerIntro, function () { mode = "play"; showPad(true); }); }};
+          then:function () { say(SCRIPT.veerIntro, function () { mode = "play"; showPad(true); }); }};
   mode = "card"; card = 0; showPad(false);
 }
 
@@ -62,7 +65,7 @@ function choiceTap(e) {
 
 function pick(spare) {
   TAG.spared_krishna = spare;
-  talkOver(spare ? SCRIPT.krishnaSpare : SCRIPT.krishnaEliminate, startVeer);
+  say(spare ? SCRIPT.krishnaSpare : SCRIPT.krishnaEliminate, startVeer);
 }
 
 function cardDraw(dt) {
@@ -74,21 +77,37 @@ function cardDraw(dt) {
   cx.fillStyle = "#aab6c0"; cx.font = '9px "Press Start 2P", monospace'; cx.fillText(CARD.s, W / 2, H / 2 + 42);
   cx.textAlign = "left"; cx.globalAlpha = 1;
   if (card > 2.8) {
-    if (CARD.then) { var f = CARD.then; CARD.then = null; f(); } else { mode = "play"; showPad(true); }
+    if (CARD.then) { var f = CARD.then; CARD.then = null; f(); } else { mode = "play"; showPad(true); skipShow(TUTON); }
   }
 }
 
 // Tutorial: Neel explains (game paused, tap to continue), you try it, he reacts, next step.
+function ensureDummy() { if (!TM || !TM.a) { TM = mob(Math.min(P.x + 230, 700), 254); TM.tut = 1; M.push(TM); } }
+
+function skipShow(on) { document.getElementById("skip").style.display = on ? "grid" : "none"; }
+
+function initSkip() {
+  document.getElementById("skip").addEventListener("pointerdown", function (e) { e.stopPropagation(); e.preventDefault(); skipTutorial(); });
+}
+
+function skipTutorial() {
+  if (!TUTON) return;
+  tut.i = SCRIPT.tutorial.length; tut.p = 0; setHl([]);
+  if (mode === "tutsay") { talk.steps = []; mode = "play"; showPad(true); }
+}
+
 function tutUpd(dt) {
   var st = SCRIPT.tutorial[tut.i];
   if (!st) {
-    TUTON = false; setHl([]);
+    TUTON = false; setHl([]); skipShow(false);
     talkOver(SCRIPT.postTut, function () { mode = "play"; showPad(true); });
     return;
   }
+  // players tinker: a dead dummy must never block a lesson, so lessons that need a target get a fresh one
+  if (tut.p !== 2 && (st.k === "drop" || st.k === "slice" || st.k === "smash" || st.k === "fire" || (st.k === "kill" && !TM))) ensureDummy();
+  if (TM && TM.a && st.k !== "kill") TM.t = 999;
   if (tut.p === 0) {
     tut.p = 9; setHl(st.b || []);
-    if (st.k === "kill" && !TM) { TM = mob(P.x + 230, 254); TM.tut = 1; M.push(TM); }
     say([{s:"NEEL", t:st.t}], function () { mode = "play"; showPad(true); tut.p = 1; });
     mode = "tutsay"; showPad(true);
   } else if (tut.p === 1) {
@@ -138,7 +157,7 @@ function endDraw() {
 
 function loop(t) {
   var dt = Math.min(.033, (t - last) / 1000 || 0); last = t; musicTick(dt);
-  if (mode === "play") { if (TUTON) tutUpd(dt); if (mode === "play") { upd(dt); draw(); if (TUTON) tutDraw(); } }
+  if (mode === "play") { if (TUTON) tutUpd(dt); if (mode === "play") { upd(dt); draw(); if (TUTON) tutDraw(); if (window.musicErr) { cx.fillStyle = "#ff5a5a"; cx.font = "9px monospace"; cx.fillText("MUSIC FILE NOT FOUND: audio/soundtrack.mp3", 10, 76); } } }
   else if (mode === "card") cardDraw(dt);
   else if (mode === "tutsay") { SH = Math.max(0, SH - 30 * dt); draw(); cx.fillStyle = "rgba(0,0,0,.4)"; cx.fillRect(0, 0, W, H); talkUpd(dt); boxDraw(); }
   else if (mode === "over") { OT += dt; draw(); overDraw(); }
@@ -148,7 +167,7 @@ function loop(t) {
   requestAnimationFrame(loop);
 }
 
-// Top-right button mutes music
+// One soundtrack for the whole game (started by the tap on the slip). Top-right button mutes it.
 function initMute() {
   var b = document.getElementById("mute");
   b.style.display = "grid";
@@ -163,7 +182,7 @@ function initMute() {
 }
 
 // Music plays only during gameplay (and the tutorial's explain pauses), never in cutscenes. Fades in and out.
-var mv = 0, mutedM = false;
+var mv = 0, mutedM = false, mT = 0;
 function musicTick(dt) {
   var m = window.music;
   if (!m) return;
@@ -171,7 +190,10 @@ function musicTick(dt) {
   mv = want ? Math.min(.5, mv + dt * .6) : Math.max(0, mv - dt * 1.6);
   g = mutedM ? 0 : mv;
   if (window.musicGain) musicGain.gain.value = g; else m.volume = g;
-  if (want && m.paused) m.play().catch(function () {});
-  else if (!want && mv === 0 && !m.paused) m.pause();
+  if (want) window.musicStarted = true;
+  if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  mT -= dt;
+  if (want && m.paused) { if (mT <= 0) { mT = .5; m.play().catch(function () {}); } }
+  else if (!want && mv === 0 && window.musicStarted && !m.paused) m.pause();
 }
 
