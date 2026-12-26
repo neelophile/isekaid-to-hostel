@@ -1,5 +1,5 @@
 // Story flow + main loop.
-var mode = "talk", last = 0, tut = {i:0, d:0, p:0}, card = 0, OT = 0, TAG = {};
+var mode = "talk", last = 0, tut = {i:0, d:0, p:0}, card = 0, OT = 0, TAG = {}, BC = false, mRestart = false, tOn = false;
 var CARD = {h:"STAGE 1", t:"The Corridor", s:"Class 9. Warden: Veer."};
 
 function showPad(on) { document.getElementById("pad").style.display = on ? "block" : "none"; }
@@ -19,7 +19,7 @@ function startGame() {
 }
 
 function beginLevel() {
-  reset(); EV = {jump:0, swing:0, smash:0, assist:0, drop:0, slice:0}; tut.i = 0; tut.d = 0; tut.p = 0; TUTON = true;
+  reset(); EV = {jump:0, swing:0, smash:0, assist:0, drop:0, slice:0, smashHit:0}; BC = false; restartMusic(); tut.i = 0; tut.d = 0; tut.p = 0; TUTON = true;
   CARD = {h:"STAGE 1", t:"The Corridor", s:"Class 9. Warden: Veer."};
   mode = "card"; card = 0; showPad(false);
 }
@@ -38,6 +38,7 @@ function onTap(e) {
 
 // End of Level 1 -> Krishna scene -> mini-boss arena
 function onLevelDone() {
+  BC = true;   // boss context: the soundtrack keeps playing through the mini-boss and boss cutscenes
   say(SCRIPT.l1end, function () {
     startArena("krishna");
     CARD = {h:"MINI-BOSS", t:"Krishna", s:"Sir's favourite volunteer"};
@@ -105,7 +106,7 @@ function tutUpd(dt) {
   }
   // players tinker: a dead dummy must never block a lesson, so lessons that need a target get a fresh one
   if (tut.p !== 2 && (st.k === "drop" || st.k === "slice" || st.k === "smash" || st.k === "fire" || (st.k === "kill" && !TM))) ensureDummy();
-  if (TM && TM.a && st.k !== "kill") TM.t = 999;
+  if (TM && TM.a && st.k !== "kill" && st.k !== "smash") TM.t = 999;
   if (tut.p === 0) {
     tut.p = 9; setHl(st.b || []);
     say([{s:"NEEL", t:st.t}], function () { mode = "play"; showPad(true); tut.p = 1; });
@@ -113,7 +114,7 @@ function tutUpd(dt) {
   } else if (tut.p === 1) {
     var ok = st.k === "move" ? P.x > 150 : st.k === "jump" ? EV.jump > 0 : st.k === "swing" ? EV.swing > 0 :
              st.k === "kill" ? (TM && (!TM.a || TM.st > 0)) : st.k === "drop" ? EV.drop > 0 : st.k === "slice" ? EV.slice > 0 :
-             st.k === "smash" ? EV.smash > 0 : EV.assist > 0;
+             st.k === "smash" ? (EV.smashHit > 0 || EV.smash > 2) : EV.assist > 0;
     if (ok) { tut.p = 2; tut.d = 0; setHl([]); }
   } else if (tut.p === 2) {
     tut.d += dt; if (tut.d > 1.5) { tut.i++; tut.p = 0; }
@@ -156,7 +157,7 @@ function endDraw() {
 }
 
 function loop(t) {
-  var dt = Math.min(.033, (t - last) / 1000 || 0); last = t; musicTick(dt);
+  var dt = Math.min(.033, (t - last) / 1000 || 0); last = t; musicTick(dt); padSync();
   if (mode === "play") { if (TUTON) tutUpd(dt); if (mode === "play") { upd(dt); draw(); if (TUTON) tutDraw(); if (window.musicErr) { cx.fillStyle = "#ff5a5a"; cx.font = "9px monospace"; cx.fillText("MUSIC FILE NOT FOUND: audio/soundtrack.mp3", 10, 76); } } }
   else if (mode === "card") cardDraw(dt);
   else if (mode === "tutsay") { SH = Math.max(0, SH - 30 * dt); draw(); cx.fillStyle = "rgba(0,0,0,.4)"; cx.fillRect(0, 0, W, H); talkUpd(dt); boxDraw(); }
@@ -186,14 +187,24 @@ var mv = 0, mutedM = false, mT = 0;
 function musicTick(dt) {
   var m = window.music;
   if (!m) return;
-  var want = mode === "play" || (mode === "tutsay" && tut.p === 9), g;
+  var want = mode === "play" || (mode === "tutsay" && tut.p === 9) || (BC && mode !== "end"), g;
   mv = want ? Math.min(.5, mv + dt * .6) : Math.max(0, mv - dt * 1.6);
   g = mutedM ? 0 : mv;
   if (window.musicGain) musicGain.gain.value = g; else m.volume = g;
   if (want) window.musicStarted = true;
+  if (want && mRestart) { mRestart = false; try { m.currentTime = 0; } catch (e) {} }
   if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
   mT -= dt;
   if (want && m.paused) { if (mT <= 0) { mT = .5; m.play().catch(function () {}); } }
   else if (!want && mv === 0 && window.musicStarted && !m.paused) m.pause();
+}
+
+// Call restartMusic() at the start of every new stage: the soundtrack starts again from the beginning when gameplay begins.
+function restartMusic() { mRestart = true; }
+
+// The TURBO button only exists while Turbo is armed.
+function padSync() {
+  var on = !!(window.P && P.pw) && mode === "play";
+  if (on !== tOn) { tOn = on; document.getElementById("t").style.display = on ? "grid" : "none"; }
 }
 

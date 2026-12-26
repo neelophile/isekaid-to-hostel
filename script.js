@@ -21,7 +21,7 @@ var SCRIPT = {
     {s:"", t:"They step out into the corridor.", bg:"corridor", a:[["adbhut",-20,254,0,160,1.3],["neel",-70,254,0,110,1.5]], rk:0},
     {s:"ADBHUT", t:"The corridor is empty. What's that shining light?", rk:1},
     {s:"ADBHUT", t:"Woah, that's the racket Mahi gifted me. Why is it brimming with electricity?", a:[["adbhut",160,254,0,360,1.1],["neel",110,254,0,320,1.3]]},
-    {s:"NEEL", t:"(Paste your 440-volt line here.)"},
+    {s:"NEEL", t:"(Lage 440-volt choone se tere.)"},
     {s:"", t:"Adbhut picks up the racket. He feels powered up.", rk:0, eq:1, anim:"powerup"},
     {s:"ADBHUT", t:"Now we're talking."},
     {s:"NEEL", t:"Look, there's another one. It's brimming with fire.", rk:2, a:[["adbhut",360,254,0],["neel",320,254,0,470,1.2]]},
@@ -46,10 +46,10 @@ var SCRIPT = {
     {k:"kill", b:[], t:"Chaatu ahead. It shoots shuttles. Tap as one reaches you to send it back where you tapped. One hit stuns it, another finishes it.", d:"Stun the Chaatu.", ok:"One less sycophant."},
     {k:"drop", b:[], t:"Trick one: the DROP. Tap right next to yourself. The shuttle lobs softly, lands there and stuns anything nearby. Shields can't block it.", d:"Tap right next to you.", ok:"Soft hands."},
     {k:"slice", b:[], t:"Trick two: the SLICE. Swipe across the screen instead of tapping. The shuttle curves around and slips past shields.", d:"Swipe across the screen.", ok:"Clean cut."},
-    {k:"smash", b:[], t:"Trick three: the SMASH. Hold your tap until the bar turns yellow, then let go. A bolt pierces everything in its path, shields too, and stuns it all.", d:"Hold, then release.", ok:"Gym membership paid off."},
+    {k:"smash", b:[], t:"Trick three: the SMASH. Hold your tap until the bar turns yellow, then release as a shuttle reaches you. It flies back piercing and stuns everything in its path.", d:"Smash a shuttle back.", ok:"Gym membership paid off."},
     {k:"fire", b:["s"], t:"Last one: FIRE calls me. I throw a fireball at the nearest Chaatu. It melts shields. 6 second cooldown.", d:"Press FIRE.", ok:"You're welcome. Now go."}
   ],
-  // Neel's idle remarks while you play, one every ~14s. Rewrite freely.
+  // Neel's idle remarks while you play, one every ~14s.
   quips: ["I still say we should've escaped.", "This corridor looked shorter in class 9.", "Mind the pits. They're real.", "Chaatus: now with 20% more sycophancy.", "I'm not out of shape. The game is just hard.", "Somewhere a warden is feeling proud."],
   postTut: [
     {s:"ADBHUT", t:"How the hell do you know so much?"},
@@ -101,7 +101,7 @@ var SCRIPT = {
     {s:"KRISHNA", t:"But... but what will I do if you slay everyone?", bg:"corridor", fade:1, anim:"kneel", a:[["adbhut",300,254,0],["neel",250,254,0],["krishna",430,254,1]]},
     {s:"ADBHUT", t:"When will your pea-sized brain get it? Stop thinking from your tongue and realise that we are trapped souls and need to be exorcised."}
   ],
-  // eliminate lines
+  // eliminate lines.
   krishnaEliminate: [
     {s:"", t:"Krishna falls to his knees.", bg:"corridor", fade:1, anim:"kneel", a:[["adbhut",300,254,0],["neel",250,254,0],["krishna",430,254,1]]},
     {s:"ADBHUT", t:"Sorry, buddy. Nothing personal. Okay, a little personal."},

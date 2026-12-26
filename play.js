@@ -16,7 +16,7 @@ var plats = [
 
 var K = {l:0, r:0}, jumpP = 0, swingP = 0, P, M, S, Hs, done = false, T = 0, sp = 0, fin = 0, chg = 0, rel = 0, D = [];
 var cps = [{x:40},{x:700},{x:1440}], NX = 0, NY = 0;
-var CAM = 0, SH = 0, PT = [], NC = 0, NF = 0, NQT = 0, NQS = "", NQL = 0, NQI = 0, TUTON = false, TM = null, EV = {jump:0, swing:0, smash:0, assist:0, drop:0, slice:0};
+var CAM = 0, SH = 0, PT = [], NC = 0, NF = 0, NQT = 0, NQS = "", NQL = 0, NQI = 0, TUTON = false, TM = null, EV = {jump:0, swing:0, smash:0, assist:0, drop:0, slice:0, smashHit:0};
 
 function bind(id, fn, up) {
   var e = document.getElementById(id);
@@ -30,6 +30,7 @@ bind("l", function () { K.l = 1; }, function () { K.l = 0; });
 bind("r", function () { K.r = 1; }, function () { K.r = 0; });
 bind("j", function () { jumpP = 1; });
 bind("s", function () { assist(); });
+bind("t", function () { turbo(); });
 
 var km = {ArrowLeft:"l", a:"l", ArrowRight:"r", d:"r"};
 addEventListener("keydown", function (e) {
@@ -37,11 +38,11 @@ addEventListener("keydown", function (e) {
   if (e.repeat) return;
   if (e.key === " " || e.key === "ArrowUp" || e.key === "w") { jumpP = 1; e.preventDefault(); }
   if (e.key === "j" || e.key === "x" || e.key === "z") chg = 1;
+  if (e.key === "t") turbo();
 });
 addEventListener("keyup", function (e) { if (km[e.key]) K[km[e.key]] = 0; if ((e.key === "j" || e.key === "x" || e.key === "z") && chg) rel = 1; });
 addEventListener("pointerdown", function (e) { onTap(e); });
 var swp = -1;
-
 // tap or click anywhere on the playfield = swing toward that spot (hold to charge a smash)
 cv.addEventListener("pointerdown", function (e) {
   if (mode !== "play" || done) return;
@@ -59,7 +60,7 @@ function reset() {
   P = {x:40, y:240, w:14, h:26, vx:0, vy:0, g:0, f:1, sw:0, cd:0, hp:3, inv:0, lob:0, msg:0, sid:0, ch:0, sm:false, pw:0, mt:"", ax:0, ay:0, at:0, gx0:0, gy0:0, gx1:0, gy1:0, kind:"shot", sdx:0, sdy:0, cp:cps[0]};
   M = [mob(600,254), mob(950,254,"s"), mob(1250,254), mob(1800,254), mob(2100,254,"s"), mob(555,144), mob(1130,174), mob(1430,134), mob(2030,164,"s"), mob(700,150,"f"), mob(1250,120,"f"), mob(1900,140,"f")];
   Hs = [{x:340,y:200},{x:795,y:200},{x:1730,y:200}].map(function (h) { return {x:h.x, y:h.y, w:10, h:10, a:1}; });
-  S = []; D = []; done = false; sp = 0; fin = 0; chg = 0; rel = 0; NX = P.x - 20; NY = P.y; PT = []; NC = 0; SH = 0; TM = null;
+  S = []; D = []; done = false; sp = 0; fin = 0; chg = 0; rel = 0; NX = P.x - 20; NY = P.y; PT = []; NC = 0; SH = 0; TM = null; B = null; ARENA = "";
 }
 
 function hit(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
@@ -90,6 +91,7 @@ function strike(m, s, force) {
   if (m.k === "f" || m.st > 0 || (s && s.tb)) { m.a = 0; drop(m); burst(m.x + 8, m.y + 12, "#ffd24b"); sfx("die"); SH = 6; } else { m.st = 5; burst(m.x + 8, m.y + 12, "#8fb0ff"); sfx("hit"); }
   return true;
 }
+
 var B = null, ARENA = "", BD = {krishna:{n:"KRISHNA", hp:8, sp:"krishna", sc:1.5, w:24, h:39}, ravindra:{n:"VEER RAVINDRA", hp:18, sp:"ravindra", sc:1.8, w:29, h:47}};
 
 // Boss arena: flat court, fixed camera. Krishna: volley, one summon, then a slow dash at half health.
@@ -188,11 +190,20 @@ function bossUpd(dt, hb) {
   if (B.hp <= 0) { burst(B.x + B.w / 2, B.y + 18, "#ffd24b"); burst(B.x + B.w / 2, B.y + 10, "#fff"); sfx("die"); var k = B.k; B = null; S = []; M = []; onBossDown(k); }
 }
 
-// SMASH bolt: stuns every Chaatu along its line (shields too). TURBO bolt: one-shots every non-boss mob along its line.
-function bolt(tb) {
-  var a = P.at > 0 ? Math.atan2(P.ay - (P.y + 10), P.ax - (P.x + 7)) : (P.f > 0 ? 0 : Math.PI);
-  S.push({x:P.x + 7, y:P.y + 8, w:14, h:8, vx:Math.cos(a) * 620, vy:Math.sin(a) * 620, e:0, life:.55, grav:0, p:1, ign:1, sm:tb ? 0 : 1, tb:tb});
-  sfx(tb ? "fire" : "smash");
+// TURBO, the ultimate: press the TURBO button (after picking up a yellow !) to fire a bolt that one-shots every non-boss mob on its line.
+function bolt(tb, ang) {
+  var a = ang !== undefined ? ang : P.at > 0 ? Math.atan2(P.ay - (P.y + 10), P.ax - (P.x + 7)) : (P.f > 0 ? 0 : Math.PI);
+  S.push({x:P.x + 7, y:P.y + 8, w:16, h:10, vx:Math.cos(a) * 640, vy:Math.sin(a) * 640, e:0, life:.8, grav:0, p:1, ign:1, tb:tb});
+  sfx("fire");
+}
+
+function turbo() {
+  if (mode !== "play" || done || !P.pw) return;
+  var t = null, bd = 1e9, a;
+  M.forEach(function (m) { if (!m.a || (TUTON && !m.tut)) return; var d = Math.hypot(m.x - P.x, m.y - P.y); if (d < bd && d < 460) { bd = d; t = m; } });
+  if (B) t = {x:B.x + B.w / 2 - 8, y:B.y + B.h / 2 - 10};
+  a = P.at > 0 ? Math.atan2(P.ay - (P.y + 10), P.ax - (P.x + 7)) : t ? Math.atan2(t.y + 10 - (P.y + 10), t.x + 8 - (P.x + 7)) : (P.f > 0 ? 0 : Math.PI);
+  P.pw = 0; P.f = Math.cos(a) >= 0 ? 1 : -1; bolt(1, a); P.msg = .8; P.mt = "TURBO!"; SH = 7;
 }
 
 function dropBoom(s) {
@@ -233,7 +244,7 @@ function fire(m) {
   S.push({x:sx, y:sy, w:7, h:7, vx:(tx - sx) / d * 150, vy:(ty - sy) / d * 150, e:1, life:5, grav:0});
 }
 
-// return a shuttle (airborne swing = lob)
+// return a shuttle toward the nearest mob (assisted aim); airborne swing = lob
 function ret(s, fast) {
   var t = null, bd = 1e9;
   M.forEach(function (m) {
@@ -262,14 +273,13 @@ function upd(dt) {
     P.kind = sm ? "smash" : (P.at > 0 && Math.hypot(dx0, dy0) > 36) ? "slice" : (P.at > 0 && P.g && Math.abs(P.ax - P.x) < 90) ? "drop" : "shot";
     P.sdx = dx0; P.sdy = dy0; P.sm = sm; P.sw = sm ? .22 : .18; P.cd = sm ? .7 : .35; P.lob = !P.g; P.sid++; if (P.at > 0) P.f = P.ax > P.x ? 1 : -1; sfx(sm ? "smash" : "swing"); EV.swing++; if (sm) EV.smash++; if (P.kind === "drop") EV.drop++; if (P.kind === "slice") EV.slice++;
       if (P.kind !== "shot") { P.msg = .5; P.mt = P.kind.toUpperCase() + "!"; }
-      if (sm) bolt(0);
-      else if (P.pw && !S.some(function (s) { return s.e && Math.abs(s.x - P.x) < 70 && Math.abs(s.y - P.y) < 50; })) { bolt(1); P.pw = 0; P.msg = .6; P.mt = "TURBO!"; } } P.ch = 0; }
+    } P.ch = 0; }
   P.vy += G * dt; move(P, dt); if (TUTON && P.x > 480) P.x = 480; if (P.x > LW - P.w) P.x = LW - P.w;
   P.sw -= dt; P.cd -= dt; P.inv -= dt; P.msg -= dt; T += dt; P.at -= dt; NC -= dt; NF -= dt; NQT -= dt; SH = Math.max(0, SH - 60 * dt);
   if (!TUTON && SCRIPT.quips && T - NQL > 14) { NQL = T; NQS = SCRIPT.quips[NQI++ % SCRIPT.quips.length]; NQT = 3.2; }
   Hs.forEach(function (h) { if (h.a && P.hp < 3 && hit(P, h)) { h.a = 0; P.hp++; } });
   D.forEach(function (d) { if (d.a !== 0 && P.x < d.x + 10 && P.x + P.w > d.x && P.y < d.y + 10 && P.y + P.h > d.y) {
-    if (d.k === "h" && P.hp < 3) { P.hp++; d.a = 0; sfx("pick"); } else if (d.k === "p") { P.pw = 1; d.a = 0; sfx("pick"); P.msg = 1.4; P.mt = "TURBO ARMED!"; } } });
+    if (d.k === "h" && P.hp < 3) { P.hp++; d.a = 0; sfx("pick"); } else if (d.k === "p") { P.pw = 1; d.a = 0; sfx("pick"); P.msg = 1.4; P.mt = "TURBO READY!"; if (!window.tipT) { window.tipT = 1; NQS = "Press TURBO! It one-shots anything in its path."; NQT = 4; } } } });
   D = D.filter(function (d) { return d.a !== 0; });
   var bw = P.sm ? 48 : 30, hb = P.sw > 0 ? {x:P.f > 0 ? P.x + P.w : P.x - bw, y:P.y - 6, w:bw, h:P.h + 10} : null;
 
@@ -290,11 +300,11 @@ function upd(dt) {
     s.x += s.vx * dt; s.y += s.vy * dt;
     if (s.sl && !s.e) { var ca = Math.atan2(s.vy, s.vx), df = Math.atan2(s.ty - s.y, s.tx - s.x) - ca, spd = Math.hypot(s.vx, s.vy); df = Math.atan2(Math.sin(df), Math.cos(df)); ca += Math.max(-4 * dt, Math.min(4 * dt, df)); s.vx = Math.cos(ca) * spd; s.vy = Math.sin(ca) * spd; }
     if (s.e) {
-      if (hb && hit(hb, s)) { var pf = P.sm || P.sw > .11 || P.pw, tb = P.pw; s.e = 0; ret(s, pf); if (tb) { s.tb = 1; s.ign = 1; } if (P.sm) { s.sm = 1; s.ign = 1; } if (pf) { P.msg = .6; P.mt = P.sm ? "SMASH!" : P.pw ? "TURBO!" : "PARRY!"; P.pw = 0; sfx("parry"); SH = 4; } }
+      if (hb && hit(hb, s)) { var pf = P.sm || P.sw > .11; s.e = 0; ret(s, pf); if (P.sm) { s.sm = 1; s.ign = 1; EV.smashHit++; } if (pf) { P.msg = .6; P.mt = P.sm ? "SMASH!" : "PARRY!"; sfx("parry"); SH = 4; } }
       else if (P.inv <= 0 && hit(P, s)) { s.life = 0; hurt(); }
     } else {
       M.forEach(function (m) { if (m.a && hit(m, s) && m.hs !== s) { m.hs = s; var ok = strike(m, s); if (!s.p || !ok) s.life = 0; } });
-      if (B && hit(B, s) && B.hs !== s) { B.hs = s; hitBoss(s.sm ? 3 : s.fire || s.p ? 2 : 1); if (!s.p) s.life = 0; }
+      if (B && hit(B, s) && B.hs !== s) { B.hs = s; hitBoss(s.tb ? 4 : s.sm ? 3 : s.fire || s.p ? 2 : 1); if (!s.p) s.life = 0; }
     }
     plats.forEach(function (p) { if (!p.o && hit(p, s)) { if (s.drop && s.life > 0) dropBoom(s); s.life = 0; } });
   });
@@ -354,7 +364,7 @@ function draw() {
 
   cx.fillStyle = "#e8eee2"; cx.font = "16px Georgia"; cx.fillText("\u2665 ".repeat(Math.max(P.hp, 0)), 10, 24);
   cx.font = "10px Georgia"; cx.globalAlpha = .6;
-  cx.fillText("Tap=shot, tap near=DROP, swipe=SLICE, hold=SMASH. FIRE=Neel. Walk over a yellow ! for turbo.", 10, 40);
+  cx.fillText("Tap=shot, near=DROP, swipe=SLICE, hold+hit a shuttle=SMASH. FIRE=Neel. Yellow ! = TURBO.", 10, 40);
   if (P.pw) { cx.globalAlpha = 1; cx.fillStyle = "#ffd24b"; cx.fillText("TURBO READY", 90, 24); }
   cx.globalAlpha = 1; cx.font = "10px Georgia"; cx.fillStyle = NC > 0 ? "#aab6c0" : "#ff9a5a"; cx.fillText(NC > 0 ? "NEEL " + Math.ceil(NC) + "s" : "NEEL READY - FIRE", 250, 24);
   if (B) { cx.fillStyle = "#1a1014"; cx.fillRect(170, 50, 300, 10); cx.fillStyle = "#e0453a"; cx.fillRect(171, 51, 298 * Math.max(0, B.hp) / B.max, 8); cx.fillStyle = "#e8eee2"; cx.font = "9px monospace"; cx.fillText(BD[B.k].n, 478, 59); }

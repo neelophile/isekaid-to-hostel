@@ -168,6 +168,8 @@
   #r { left: calc(86px + env(safe-area-inset-left, 0px)); }
   #j { right: calc(86px + env(safe-area-inset-right, 0px)); }
   #s { right: calc(16px + env(safe-area-inset-right, 0px)); }
+  #t { right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(84px + env(safe-area-inset-bottom, 0px)); display: none;
+    border-color: #ffd24b; color: #ffd24b; font-size: 11px; animation: hl 1s ease-in-out infinite; }
 </style>
 </head>
 <body>
@@ -196,7 +198,7 @@
 </div>
 
 <canvas id="c"></canvas>
-<div id="pad"><div class="btn" id="l">&#9664;</div><div class="btn" id="r">&#9654;</div><div class="btn" id="j">JUMP</div><div class="btn" id="s">FIRE</div></div>
+<div id="pad"><div class="btn" id="l">&#9664;</div><div class="btn" id="r">&#9654;</div><div class="btn" id="j">JUMP</div><div class="btn" id="s">FIRE</div><div class="btn" id="t">TURBO</div></div>
 
 <div id="mute">&#9834;</div>
 <div id="skip">SKIP TUTORIAL</div>
